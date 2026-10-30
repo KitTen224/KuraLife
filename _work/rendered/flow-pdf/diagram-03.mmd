@@ -1,0 +1,18 @@
+%%{ init: { "flowchart": { "curve": "linear", "rankSpacing": 80, "nodeSpacing": 50, "padding": 24 }, "themeVariables": { "edgeLabelBackground": "#ffffff" } } }%%
+%% Title: ToDo management flow
+graph LR
+    home["Dashboard"] --> list["ToDo list"]
+    list --> detail["ToDo detail"]
+    detail --> edit["Edit fields"]
+    edit --> save["Save changes"]
+    detail --> complete["Mark complete"]
+    complete --> history["Completed history"]
+    detail -.->|"delete"| delete["Delete confirm"]
+    delete -.->|"cancel"| detail
+    delete -->|"confirm"| list
+    list -.->|"filter"| filtered["Filtered list"]
+
+    classDef userFacing fill:#2E86AB,stroke:#1A3557,color:#fff
+    classDef security fill:#EF4444,stroke:#991B1B,color:#fff
+    class home,list,detail,edit,save,complete,history,filtered userFacing
+    class delete security

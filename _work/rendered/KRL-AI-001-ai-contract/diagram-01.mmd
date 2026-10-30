@@ -1,0 +1,27 @@
+%%{ init: { "flowchart": { "curve": "linear", "rankSpacing": 70, "nodeSpacing": 45, "padding": 18 }, "themeVariables": { "edgeLabelBackground": "#ffffff" } } }%%
+%% Title: AI document analysis boundary
+graph TD
+    mobileApp["React Native Mobile"]:::userFacing
+    laravelApi["Laravel API"]:::backend
+    quotaGate["Quota and Privacy Gate"]:::security
+    analysisJob["Analysis Queue Job"]:::backend
+    aiAdapter["AiDocumentAnalyzer Adapter"]:::backend
+    geminiApi["Gemini API"]:::external
+    transientStore["Transient Session and Candidate Data"]:::database
+    reviewScreen["Review Screen"]:::userFacing
+
+    mobileApp -->|"HTTPS"| laravelApi
+    laravelApi -->|"validate"| quotaGate
+    quotaGate -->|"enqueue"| analysisJob
+    analysisJob -->|"call"| aiAdapter
+    aiAdapter -->|"image and prompt"| geminiApi
+    geminiApi -->|"JSON"| aiAdapter
+    aiAdapter -->|"parse"| transientStore
+    transientStore -->|"poll result"| laravelApi
+    laravelApi -->|"Review data"| reviewScreen
+
+    classDef userFacing fill:#2E86AB,stroke:#1A3557,color:#fff
+    classDef backend fill:#6366F1,stroke:#4338CA,color:#fff
+    classDef database fill:#F0A500,stroke:#D97706,color:#111
+    classDef external fill:#6B7280,stroke:#374151,color:#fff,stroke-dasharray:4
+    classDef security fill:#DC2626,stroke:#991B1B,color:#fff

@@ -1,0 +1,4 @@
+{
+  "executablePath": "C:\\Users\\2240736\\.cache\\puppeteer\\chrome\\win64-148.0.7778.97\\chrome-win64\\chrome.exe",
+  "args": ["--headless=new", "--no-sandbox", "--disable-setuid-sandbox", "--disable-gpu", "--disable-software-rasterizer", "--no-zygote", "--single-process", "--user-data-dir=C:\\Users\\2240736\\OneDrive - yamaguchigakuen\\デスクトップ\\卒業制作\\2026年度\\kuralife\\_work\\edge-profile"]
+}
