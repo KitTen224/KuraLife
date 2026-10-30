@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -85,14 +85,15 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 
 ## 5. Traceability matrix
 
-| Requirement | Flow / Screen | API / Data | Test |
+| Requirement / AC owner | Flow / Screen | API / Data | Test |
 |---|---|---|---|
-| FR-AUTH-001/002/003 | Auth、Profile、Delete Modal | `API-AUTH-*`、`users`、`account_deletion_jobs` | TC-AUTH-001 - 005 |
-| FR-DOC-001/002 | `SCR-DOC-001`、`SCR-DOC-002` | `API-DOC-001`、`analysis_pages` | TC-DOC-001 - 006 |
-| FR-AI-001 - 005 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`analysis_*` | TC-AI-001 - 015 |
-| FR-TODO-001/002 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 008 |
-| FR-PAY-001/002 | Dashboard、ToDo Detail | `API-HOME-002`、`payment_records`、`invoice_images` | TC-PAY-001 - 004 |
-| FR-NOT-001 | Dashboard、Profile | `API-NOTIF-*`、`notification_deliveries` | TC-NOT-001 - 003 |
+| FR-AUTH-001/002/003・`KRL-FL-001` §5 | Auth、Profile、Delete Modal | `API-AUTH-*`、`users`、`account_deletion_jobs` | TC-AUTH-001 - 006 |
+| FR-DOC-001/002・`KRL-FL-001` §5 | `SCR-DOC-001`、`SCR-DOC-002` | `API-DOC-001`、`analysis_pages` | TC-DOC-001 - 006 |
+| FR-AI-001 - 005・`KRL-FL-001` §5 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`analysis_*` | TC-AI-001 - 018 |
+| FR-TODO-001/002・`KRL-FL-001` §5 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 010 |
+| FR-PAY-001/002・`KRL-FL-001` §5 | Dashboard、ToDo Detail | `API-HOME-002`、`payment_records`、`invoice_images` | TC-PAY-001 - 004 |
+| FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile | `API-NOTIF-*`、`notification_deliveries` | TC-NOT-001 - 003 |
+| FR-DASH-001・`KRL-FL-001` §5 | `SCR-HOME-001` | `API-HOME-001`、`todos` | TC-DASH-001 |
 | Privacy/Security | All protected resources | Auth、RLS、private storage、usage | TC-SEC-001 - 006 |
 | NFR | Backend、queue、upload | Laravel、Gemini adapter、DB | TC-NFR-001 - 004 |
 
@@ -105,6 +106,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AUTH-003 | 処理 | 正しいLoginと誤ったPassword/EmailでLoginする。 | 正しい場合のみSessionを作成する。誤りは認証情報の存在を推測させない。 |
 | TC-AUTH-004 | 処理 | Login後にLogoutし、同じTokenで保護APIを呼ぶ。 | TokenがRevokeされ、保護APIは401を返す。 |
 | TC-AUTH-005 | 処理・DB | ProfileからDelete AccountをCancel/Confirmする。 | Cancelは変更なし。ConfirmはSessionを無効化し、User所有データをDeletion Jobで削除する。失敗時はSuccess表示しない。 |
+| TC-AUTH-006 | 任意表示名 | `display_name`省略、`null`、空白、80文字、81文字、非StringでRegisterし、ProfileでNameを設定・空欄化する。 | 省略/`null`/空白はRegister成功し`user_profiles.display_name = NULL`。80文字は許可、81文字/非Stringは422。`PATCH /me`省略時は既存値を維持し、空欄時はNULLへ更新。NameなしでもDashboardを使用できる。 |
 
 ## 7. Functional test cases - Document
 
@@ -121,7 +123,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
-| TC-AI-001 | 入力チェック | AI説明言語を未選択、または`vi`、`my`、`ne`、`id`、`km`、`ja_simple`で送信する。原文言語は`ja`とする。 | 未選択は送信不可。選択時はUI languageと分離して指定言語の説明を返す。`ja_simple`はやさしい日本語であり、原文の`ja`と混同しない。Test Evidenceに`kuralife-doc-v2`を記録する。 |
+| TC-AI-001 | 入力チェック | AI説明言語を未選択、または`vi`、`my`、`ne`、`id`、`km`、`ja_simple`で送信する。原文言語は`ja`とする。 | 未選択は送信不可。選択時はUI languageと分離して指定言語の説明を返す。`ja_simple`はやさしい日本語であり、原文の`ja`と混同しない。Test Evidenceに`kuralife-doc-v3`を記録する。 |
 | TC-AI-002 | 処理 | D01を送信し、`202 Accepted`後にStatusをPollingする。 | 初期`queued` -> `analyzing` -> `result`となり、ReviewにInternal schema結果を表示する。`completed`をSession Statusに使わない。 |
 | TC-AI-003 | 処理 | D02を送信する。 | Page順、source page、複数ActionとCandidateの対応を保持する。ページを自動で並べ替えない。 |
 | TC-AI-004 | 処理 | AI quotaが0、1、4、5回使用済みのUserで送信する。 | 5回以内は許可。5回目後は`AI_DAILY_LIMIT_REACHED`、次のJapan日付でresetする。 |
@@ -135,9 +137,12 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AI-012 | Parser | Code fence、trailing comma、enum不正、invalid date、巨大Candidate listをProvider responseに混ぜる。 | 許可されたLocal repairだけを1回行う。Schema/enum/size/dateをValidationし、不正結果をMobileへ返さない。 |
 | TC-AI-013 | 翻訳Contract | 有効な`result` Sessionで`MOD-AI-001`を開き、順序付き複数Pageを翻訳する。Modalを閉じて再び開く。 | `API-DOC-005`が原文`original_text`と全文`full_translation`をPage順で返す。再表示はTransient結果を使いProvider再送・Quota追加をしない。翻訳/原文はToDoや長期DBへ保存しない。 |
 | TC-AI-014 | 翻訳Error・Quota | 翻訳Provider失敗、Page欠落、Session期限切れ、Quota不足を別々に発生させ、失敗後に明示Retryする。 | 不完全な翻訳を全文として表示しない。短い説明とCandidateは残る。有効Sessionでの明示RetryだけProviderへ送信・Quota加算し、期限切れ/Quota不足では送信しない。同じ`Idempotency-Key`の通信Retryは二重送信しない。 |
-| TC-AI-015 | 日付Mapping・Status | Providerの`due_date`に有効ISO日付、`null`、無効値を入れ、`error`から解析Retryする。 | 有効値/`null`だけが`API-DOC-002`、`analysis_candidates`、ToDo保存Requestの`due_at`へ同じ日付で渡る。時刻/Device Timezoneを補完しない。無効値は既存Validation規則で処理し、解析Retryは`error -> queued -> analyzing`となる。和暦変換の詳細はF10/B3で検証する。 |
+| TC-AI-015 | 日付Mapping・Status | Providerの`due_date`に有効ISO日付、`null`、無効値を入れ、`error`から解析Retryする。 | 有効値/`null`だけが`API-DOC-002`、`analysis_candidates`、ToDo保存Requestの`due_at`へ同じ日付で渡る。時刻/Device Timezoneを補完しない。無効値は`null`とWarningで扱い、解析Retryは`error -> queued -> analyzing`となる。 |
+| TC-AI-016 | 令和日付の正規化 | 原文根拠とProvider出力に`令和元年5月1日 → 2019-05-01`、`令和8年10月31日 → 2026-10-31`、`令和元年4月30日`、`令和8年2月29日`、年/月/日の欠損、原文とISOの不一致を与える。 | 完全・有効で期限と明確な2件だけ同じ日付を`due_at`へ写す。開始日前・存在しない日付・欠損・不一致・期限の意味が不明な値は`null`とWarning。時刻とTimezoneを作らず、UserはReviewで修正できる。 |
+| TC-AI-017 | 書類分類 | 行政、保険、税金、住居・家賃、公共料金、学校関係の文書と分類が不明な文書を`kuralife-ai-result-v2`で解析する。旧v1または未知codeも注入する。 | 7 codeが`KRL-DATA-001` §4.0のLabel、`API-DOC-002`、Candidate、User確認後のToDoと一致する。`unknown`でもReview可能。旧v1・未知codeは成功として返さない。行政・保険・税金を統合しない。 |
+| TC-AI-018 | 重要度と近日期限 | 原文に根拠がある/ない重要な通知を解析し、Userが重要度を修正する。`due_at`まで3日/4日の未完了ToDoを表示する。 | 根拠不足は`unknown/未判定`で`高`を推測しない。User修正を保存し、3日以内だけ近日期限と表示する。AI判定のみで自動保存しない。 |
 
-## 9. Functional test cases - ToDo, Payment and Invoice image
+## 9. Functional test cases - ToDo, Payment, Dashboard and Invoice image
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
@@ -146,13 +151,16 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-TODO-003 | 処理 | Candidate A保存後、残りCandidate Bを選択する。 | 同じAI result画面で残りを続けて選択・保存できる。保存済みAを二重保存しない。 |
 | TC-TODO-004 | 画面遷移 | Userが画像を見直すためReviewから`SCR-DOC-002`へ戻る。 | Userが選択した場合だけ戻る。画像変更後はAI resultをStaleにし、新しい解析として扱う。 |
 | TC-TODO-005 | 入力チェック | Due/Amount/ImportanceがunknownのCandidateを保存する。 | Userに必須入力を強制せず、unknownを保持する。誤った推測値を保存しない。 |
-| TC-TODO-006 | 確認 | Save前にAI result画面からBack/Cancelする。 | `保存せずに戻りますか`を表示する。Cancelは画面に残り、ConfirmはTransient dataを削除する。 |
+| TC-TODO-006 | 確認 | Save前または一部Save後にAI result画面からBack/Cancelする。 | `保存せずに戻りますか`を表示する。Cancelは画面に残り、Confirmは`API-DOC-004`でTransient dataだけを削除する。Save成功数0件はHome、1件以上はToDo listへ進み、保存済みToDoを保持する。削除Errorは成功と表示しない。 |
 | TC-TODO-007 | 処理 | Saved ToDoをEdit、Complete、Deleteする。 | Ownerだけが操作でき、CompleteはUser記録として保存する。Bank/Payee confirmationと表示しない。DeleteはConfirm後にsoft deleteし、関連画像を削除する。 |
 | TC-TODO-008 | API・Retry | Candidate SaveをNetwork error後に同じ`Idempotency-Key`でRetryする。 | ToDoを二重作成せず、同じ成功結果を返す。異なるUserのCandidate IDは拒否する。 |
+| TC-TODO-009 | Review終了 | Candidate 0件、全件見送り、1件保存後に残件あり、全件保存、Save失敗後の各Sessionで「確認を終える」を押す。 | 保存成功数0件は`SCR-HOME-001`、1件以上は`SCR-TODO-001`へ進む。未保存Candidateが残る場合は`保存せずに戻りますか`で確認する。CancelはReviewへ残り、ConfirmはTransientだけを削除する。保存済みToDoは残り、失敗したSaveは件数に含めない。 |
+| TC-TODO-010 | 進捗・履歴 | ToDoを完了し、期限順/重要度順に並べ替える。Payment ToDoも完了する。 | 未完了/完了が分かれ、`completed_at`と履歴が残る。順序が指定どおりで、Payment完了を銀行確認と表示しない。 |
 | TC-PAY-001 | 処理 | D05から同月・同種類のPayment recordを2件保存する。 | 2 recordを別々に保持し、Dashboardで個別表示する。月/種類だけでUniqueにしない。 |
 | TC-PAY-002 | 画面表示 | DashboardのPayment欄をExpand/Collapseする。 | 同じDashboard領域内で詳細を開閉でき、複数recordを欠落・統合せず表示する。 |
 | TC-PAY-003 | 処理 | Invoice image Switch OFF/ONでToDoをSaveする。 | OFFはimage uploadを呼ばない。ONはToDo保存後にimage保存を行う。 |
 | TC-PAY-004 | エラー・Retry | ToDo save成功後にimage saveを失敗させる。DashboardとToDo Detailを開く。 | ToDoはSavedのまま。RetryはToDo Detailだけに表示し、Dashboardからimage Retryを開始できない。 |
+| TC-DASH-001 | 状況一覧 | 未完了、3日以内、4日後、期限超過、期限なし、完了済みで重要度が異なるToDoをDashboardへ表示する。 | 対応中、近日期限、期限超過、完了履歴を区別し、3日以内だけ近日期限とする。期限なしを過期と誤表示せず、重要度が判別できる。 |
 
 ## 10. Functional test cases - Notification
 
@@ -202,11 +210,12 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 
 | Test ID range | 1回目確認者 | 1回目確認日 | 1回目結果 | 不具合ID |
 |---|---|---|---|---|
-| TC-AUTH-001 - TC-AUTH-005 | TBD | TBD | NOT RUN | - |
+| TC-AUTH-001 - TC-AUTH-006 | TBD | TBD | NOT RUN | - |
 | TC-DOC-001 - TC-DOC-006 | TBD | TBD | NOT RUN | - |
-| TC-AI-001 - TC-AI-015 | TBD | TBD | NOT RUN | - |
-| TC-TODO-001 - TC-TODO-008 | TBD | TBD | NOT RUN | - |
+| TC-AI-001 - TC-AI-018 | TBD | TBD | NOT RUN | - |
+| TC-TODO-001 - TC-TODO-010 | TBD | TBD | NOT RUN | - |
 | TC-PAY-001 - TC-PAY-004 | TBD | TBD | NOT RUN | - |
+| TC-DASH-001 | TBD | TBD | NOT RUN | - |
 | TC-NOT-001 - TC-NOT-003 | TBD | TBD | NOT RUN | - |
 | TC-SEC-001 - TC-SEC-006 | TBD | TBD | NOT RUN | - |
 | TC-NFR-001 - TC-NFR-004 | TBD | TBD | NOT RUN | - |
@@ -240,3 +249,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.2 | 2026/10/30 | 実装可能なTest Case、Traceability、AI quality target、Evidence、Defect severityおよびRelease gateを確定。 |
 | 0.3 | 2026/10/30 | `gemini-3.8-flash`を初期Model IDとしてTest条件へ反映。 |
 | 0.4 | 2026/10/30 | Round 1 B1: AI言語、Session Status、翻訳APIおよび`due_at` MappingのTestを更新。 |
+| 0.5 | 2026/10/30 | Round 1 B3/F05/F09/F10/F12/NEW-01: 令和日付、7 Category、Review終了、任意表示名とFLのAC追跡Testを追加。 |

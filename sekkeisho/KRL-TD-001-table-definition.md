@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -50,7 +50,7 @@ status: Draft - implementation reference
 | 3 | `user_devices` | Master | Device、Push token、OS Permission |
 | 4 | `notification_settings` | Master | App notification設定 |
 | 5 | `notification_rules` | Master | 期限3日前/1日前のRule |
-| 6 | `categories` | Master | `行政`、`保険`、`税金`、`unknown` |
+| 6 | `categories` | Master | `administrative/insurance/tax/housing/utility/school/unknown` |
 | 7 | `importance_levels` | Master | Importance code |
 | 8 | `analysis_sessions` | Transient | AI処理のStatus |
 | 9 | `analysis_pages` | Transient | Page順とTemporary object |
@@ -73,7 +73,7 @@ Laravel Sanctumの`personal_access_tokens`、Queueの`jobs`/`failed_jobs`およ�
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
 | `users` | `id uuid`, `email_normalized varchar(254)`, `password varchar(255)`, `account_status varchar(32)`, `last_login_at`, `deleted_at`, timestamps | PK `id`、UNIQUE `email_normalized`。PasswordはHashのみ。 |
-| `user_profiles` | `user_id uuid`, `display_name varchar(80)`, `ui_language varchar(10)`, `timezone varchar(64)`, timestamps | PK/FK `user_id -> users.id` CASCADE。Default timezoneは`Asia/Tokyo`。 |
+| `user_profiles` | `user_id uuid`, `display_name varchar(80) NULL`, `ui_language varchar(10)`, `timezone varchar(64)`, timestamps | PK/FK `user_id -> users.id` CASCADE。登録時に行を作成し、Name未入力はNULL。Default timezoneは`Asia/Tokyo`。 |
 | `user_devices` | `id uuid`, `user_id`, `device_key_hash`, `platform`, `push_token_encrypted`, `os_permission_status`, `last_seen_at`, `revoked_at` | PK `id`、FK User CASCADE、UNIQUE `user_id + device_key_hash`。 |
 | `notification_settings` | `user_id`, `app_notification_enabled`, timestamps | PK/FK User CASCADE。OS Permissionとは分離。 |
 | `notification_rules` | `id uuid`, `user_id`, `rule_code`, `lead_days`, `enabled`, timestamps | FK User CASCADE、UNIQUE `user_id + rule_code + lead_days`。 |
@@ -82,7 +82,7 @@ Laravel Sanctumの`personal_access_tokens`、Queueの`jobs`/`failed_jobs`およ�
 
 | Table | Column | Seed |
 |---|---|---|
-| `categories` | `code varchar(32) PK`, `label_ja`, `active`, `sort_order`, timestamps | `administrative`＝行政、`insurance`＝保険、`tax`＝税金、`unknown`＝分類不明 |
+| `categories` | `code varchar(32) PK`, `label_ja`, `active`, `sort_order`, timestamps | `KRL-DATA-001` §4.0の7 codeとLabel。`administrative`＝行政、`insurance`＝保険、`tax`＝税金、`housing`＝住居・家賃、`utility`＝公共料金、`school`＝学校関係、`unknown`＝分類不明。 |
 | `importance_levels` | `code varchar(32) PK`, `label_ja`, `active`, `sort_order`, timestamps | `high`、`medium`、`low`、`unknown` |
 
 Master tableにすることで、新しいCategory/Importanceを追加してもToDo tableにColumnを追加しない。
@@ -135,6 +135,7 @@ users
 | 対象 | 必須Constraint / Index | 目的 |
 |---|---|---|
 | `users` | UNIQUE `email_normalized` | Account重複防止 |
+| `user_profiles` | `display_name IS NULL OR btrim(display_name) <> ''` | 任意Nameの空白だけを保存せず、APIで空欄をNULLに統一 |
 | `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `expires_at` | 二重AI、入力不整合とPurge漏れを防止 |
 | `analysis_pages` | UNIQUE `analysis_session_id + page_no` | Page順を保持 |
 | `analysis_candidates` | UNIQUE `analysis_session_id + candidate_key` | Candidate重複防止 |
@@ -160,7 +161,7 @@ users
 
 ### 8.1 Seed
 
-1. Category: `administrative`, `insurance`, `tax`, `unknown`。
+1. Category: `administrative`, `insurance`, `tax`, `housing`, `utility`, `school`, `unknown`。Labelと順序は`KRL-DATA-001` §4.0に従い、`unknown`を最後に置く。
 2. Importance: `high`, `medium`, `low`, `unknown`。
 3. NotificationRule: `deadline_reminder/3`、`deadline_reminder/1`。
 
@@ -210,3 +211,4 @@ users
 | 0.1 | 2026/10/30 | PostgreSQL physical table、constraint、index、seed、migrationを整理。 |
 | 0.2 | 2026/10/30 | ToDo/Payment/Image、Transient AI、Quota、Delete policyを実装用に簡略化。 |
 | 0.3 | 2026/10/30 | Round 1 B1: Queue Status、翻訳Transient Object、説明言語Codeと`due_at` Mappingを同期。 |
+| 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: Category seedを7 codeへ拡張し、`display_name`のNULL許可を明記。 |

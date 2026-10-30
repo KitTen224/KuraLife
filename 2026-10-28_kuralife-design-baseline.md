@@ -415,6 +415,14 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `DESIGN DECISION B1`: Provider field `due_date` được kiểm tra rồi chuyển sang internal/API/DB `due_at` dạng ngày hoặc `null`; không bổ sung giờ hay suy đoán ngày thiếu. Quy tắc chuyển 和暦 chi tiết vẫn thuộc F10/B3.
 - `TBD` giữ nguyên cho B3: nhóm category bổ sung ngoài `行政/保険/税金` và `unknown` chưa được chốt thành bộ code cuối cùng. Không thay taxonomy trong B1.
 
+### 2026-10-30 - Remediation Batch B3
+
+- `CONFIRMED B3/F05` (người dùng duyệt trong chat): Taxonomy MVP gồm 7 code `administrative` (行政), `insurance` (保険), `tax` (税金), `housing` (住居・家賃), `utility` (公共料金), `school` (学校関係), `unknown` (分類不明). `KRL-DATA-001` §4.0 là nguồn định nghĩa code/label; AI/API/DB/UI/Test phải tham chiếu cùng danh sách. Thay đổi enum AI làm schema kết quả tăng từ `kuralife-ai-result-v1` lên v2; không thêm nhóm khác ngoài MVP.
+- `CONFIRMED B3/F12` (người dùng duyệt trong chat): Khi người dùng kết thúc xử lý Candidate, nếu Session đã lưu thành công ít nhất một ToDo thì chuyển `SCR-TODO-001`; nếu chưa lưu ToDo nào thì về `SCR-HOME-001`. Candidate chưa lưu cần xác nhận trước khi bỏ; ToDo đã lưu không bị xóa khi rời flow.
+- `CONFIRMED B3/NEW-01` (người dùng duyệt trong chat): `display_name` là trường tùy chọn ở đăng ký; có thể để trống/`NULL` trong Profile. Người dùng có thể cập nhật hoặc xóa tên hiển thị qua Profile mà không ảnh hưởng tài khoản và ToDo.
+- `CONFIRMED B3/F09` (người dùng duyệt trong chat): `KRL-FL-001 機能一覧` là nơi sở hữu Acceptance Criteria và AC ID; `KRL-TS-001` dẫn chiếu các ID này. Nội dung 83 AC lấy từ draft vẫn là `PROPOSED` cho đến khi được nhóm duyệt từng tiêu chí; không coi việc chọn vị trí tài liệu là phê duyệt nội dung.
+- `DESIGN DECISION B3/F10`: Với ngày hạn đầy đủ `令和N年M月D日`, dùng `元年=1`, năm Dương lịch `2018+N`, kiểm tra ngày có thật và từ `2019-05-01` trở đi. AI trả ISO nhưng Backend đối chiếu với cụm ngày nguyên văn; thiếu/mơ hồ/không hợp lệ thì `due_at=null` và Warning, không suy đoán giờ hoặc timezone. Các dạng viết tắt và niên hiệu khác chưa nằm trong quy tắc này. Prompt phân tích tăng lên `kuralife-doc-v3` cùng thay đổi taxonomy F05.
+
 ## Trạng thái
 
 Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.

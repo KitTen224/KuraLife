@@ -2,7 +2,7 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | AI連携設計書（Gemini API Contract） |
 | 文書コード | KRL-AI-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -139,7 +139,7 @@ graph TD
 
 ### 6.1 Prompt versioning and structured output
 
-The Backend stores `AI_PROMPT_VERSION=kuralife-doc-v2` for this B1 instruction revision. The version is written to usage metadata and test evidence, but raw prompt text is not logged. Changing the field names, extraction rules or safety rules requires a new prompt version and regression test. 全文翻訳は別のversion付きContract `kuralife-translation-v1`を使用する。
+The Backend stores `AI_PROMPT_VERSION=kuralife-doc-v3` for the B3 category and Reiwa date instructions. The version is written to usage metadata and test evidence, but raw prompt text is not logged. Changing the field names, extraction rules or safety rules requires a new prompt version and regression test. 全文翻訳は別のversion付きContract `kuralife-translation-v1`を使用する。
 
 `gemini-3.8-flash`のStructured Outputsを使用し、`application/json`とKuraLife schemaをProvider requestに指定する。Structured OutputsはJSON形式を安定させるために使用するが、日付、金額、分類およびCandidateの意味的な正しさはLaravel側でも必ずValidationする。
 
@@ -148,7 +148,7 @@ The Backend stores `AI_PROMPT_VERSION=kuralife-doc-v2` for this B1 instruction r
 ```text
 You are KuraLife Document Analysis Engine.
 
-Analyze the uploaded document pages as one Japanese administrative document.
+Analyze the uploaded document pages as one Japanese document.
 The pages are ordered and page numbers are authoritative.
 Return JSON only. Do not return Markdown, comments, or extra text.
 
@@ -162,10 +162,11 @@ Safety and accuracy rules:
 6. Preserve the meaning of the document. Do not invent legal advice.
 7. Use page numbers as the source reference for every candidate.
 8. The user will review and edit every candidate before saving it.
+9. For a complete printed Reiwa date (`令和N年M月D日`, including `令和元年`), convert year N to Gregorian year 2018+N only when the resulting date is valid and on or after 2019-05-01. Include the printed date phrase in candidate evidence. Never infer a missing year, month or day; use null when the date or its role as a deadline is unclear.
 
-Category values: administrative, insurance, tax, unknown.
+Category values: administrative, insurance, tax, housing, utility, school, unknown. Keep administrative, insurance and tax separate. When the category is unclear, use unknown rather than inventing a more specific category.
 Importance values: high, medium, low, unknown.
-Date format: YYYY-MM-DD only when the printed date is clear; otherwise null.
+Date format: YYYY-MM-DD only when the printed date is clear, including a validated full Reiwa date; otherwise null.
 Amount: integer minor units plus ISO 4217 currency code; otherwise null.
 Explanation language: use the requested language, but keep extracted Japanese
 names and official terms in Japanese when that improves recognition.
@@ -187,7 +188,7 @@ Required output:
 - A short document summary.
 - One candidate for each distinct user action or deadline.
 - The source page number for each candidate.
-- Explicit dates and amounts only.
+- Explicit dates and amounts only. For a Reiwa due date, include the printed date phrase in evidence.
 - A short explanation in the requested language.
 - Confidence from 0.00 to 1.00 based on readability and extraction certainty.
 
@@ -199,17 +200,17 @@ document does not contain a clear user action. Return the JSON schema exactly.
 
 ```json
 {
-  "schema_version": "kuralife-ai-result-v1",
+  "schema_version": "kuralife-ai-result-v2",
   "document_summary": "string",
   "document_language": "ja",
-  "category": "administrative|insurance|tax|unknown",
+  "category": "administrative|insurance|tax|housing|utility|school|unknown",
   "importance": "high|medium|low|unknown",
   "candidates": [
     {
       "candidate_key": "string",
       "title": "string",
       "action": "string",
-      "category": "administrative|insurance|tax|unknown",
+      "category": "administrative|insurance|tax|housing|utility|school|unknown",
       "importance": "high|medium|low|unknown",
       "due_date": "YYYY-MM-DD|null",
       "amount_minor": "integer|null",
@@ -230,9 +231,10 @@ document does not contain a clear user action. Return the JSON schema exactly.
 | Rule | Implementation |
 |---|---|
 | JSON only | Parse the provider text as JSON. Reject Markdown fences and extra text. |
-| Schema | Validate `schema_version`, enum values, array limits and types before response. |
-| Date | Accept only `YYYY-MM-DD` after normalization. Invalid or ambiguous dates become `null`. |
-| Date field mapping | Providerの`candidates[].due_date`は日付のみの`YYYY-MM-DD`または`null`。Validation後、Internal Result、`API-DOC-002`、`analysis_candidates`およびToDo保存Requestでは`due_at`へ1対1で写す。時刻や端末Timezoneを付加しない。不明な日付を補完しない。和暦の変換詳細はF10/B3で定義する。 |
+| Schema | `kuralife-ai-result-v2`の`schema_version`、7 Category enum値、array limitsと型をResponse前に検証する。未知のcodeや旧v1 schemaを成功結果として返さない。 |
+| Date | Providerの`due_date`は日付のみの`YYYY-MM-DD`または`null`。暦日として実在するかValidationし、不正・曖昧な値は`null`と理由をWarningへ記録する。 |
+| Reiwa normalization | 原文根拠に完全な`令和N年M月D日`がある場合だけ、全角数字を半角へ正規化し、`元年=1`、西暦年=`2018+N`として暦日を検証する。`N>=1`かつ変換後の日付が`2019-05-01`以降でなければ採用しない。ProviderのISO値と原文根拠の変換値が一致しない場合、または年/月/日・期限としての意味が欠ける場合は`null`とWarningにする。略記・別元号はこのRuleで補完しない。根拠が読めない場合も`null`とする。元号開始日は[内閣府の元号資料](https://www.cao.go.jp/others/soumu/gengou/index.html)に従う。 |
+| Date field mapping | Validation後、Providerの`candidates[].due_date`をInternal Result、`API-DOC-002`、`analysis_candidates`およびToDo保存Requestの`due_at`へ1対1で写す。時刻や端末Timezoneを付加しない。不明な日付を補完しない。 |
 | Amount | Store integer minor units. For JPY, `amount_minor` equals the printed yen amount. |
 | Evidence | Keep only short transient evidence for Review; never write it to application logs. |
 | Confidence | Display as a review hint, never use it to auto-save or auto-reject a candidate. |
@@ -353,3 +355,4 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | 0.2 | 2026/10/30 | Backend adapter、prompt contract、JSON schema、parser、error mappingおよび実装チェックリストを確定。 |
 | 0.3 | 2026/10/30 | `gemini-3.8-flash`をMVP modelとして選定し、Structured OutputsとProvider条件の扱いを反映。 |
 | 0.4 | 2026/10/30 | Round 1 B1: 翻訳専用Contract、言語Code、Session Status、日付MappingおよびScreen IDを同期。 |
+| 0.5 | 2026/10/30 | Round 1 B3/F05/F10: 行政文書への固定Promptを解除し、7 CategoryをOutput schema v2へ反映。令和日付の変換・照合・`null`処理を追加。Promptをv3へ更新。 |

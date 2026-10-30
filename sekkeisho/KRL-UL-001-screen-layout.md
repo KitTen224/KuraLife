@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -88,6 +88,7 @@ status: Draft - implementation reference
 |---|---|---|:---:|
 | `registerTitle` | Text | ユーザー登録 | — |
 | `registerEmailInput` | Input | Email | ○ |
+| `registerDisplayNameInput` | Input | 表示名（任意、空欄可、最大80文字） | ○ |
 | `registerPasswordInput` | Input | Password | ○ |
 | `registerPasswordConfirmInput` | Input | Confirm password | ○ |
 | `registerErrorMessage` | ErrorMessage | FieldごとのError | — |
@@ -96,7 +97,7 @@ status: Draft - implementation reference
 
 **機能説明:** UserがAccountを作成する。
 
-**処理内容:** Form入力 → Validation → Register API → Success時`SCR-HOME-001` / Error時Retry。
+**処理内容:** Form入力 → Validation → Register API → Success時`SCR-HOME-001` / Error時Retry。表示名未入力でも送信でき、ProfileはNameなしの状態で作成する。
 
 **State:** Validation error、Duplicate、Loading、Network error、Success。
 
@@ -198,20 +199,21 @@ status: Draft - implementation reference
 | 項目ID | 部品 | 内容 | 入力可 |
 |---|---|---|:---:|
 | `aiAnalysisState` | Loading | Analyzing / Error / Result | — |
-| `documentClassification` | Text | 行政 / 保険 / 税金 / 分類不明 | — |
+| `documentClassification` | Text | 行政 / 保険 / 税金 / 住居・家賃 / 公共料金 / 学校関係 / 分類不明。`KRL-DATA-001` §4.0のcodeをLabelへ変換。 | — |
 | `documentImportance` | Text | 高 / 中 / 低 / 未判定 | — |
 | `aiExplanation` | Card | 選択言語の説明 | — |
 | `extractedValues` | List | Due / Amount / Action | — |
 | `fullTranslationButton` | Button | `MOD-AI-001`を開く | — |
 | `candidateList` | List | ToDo Candidate | ○ |
 | `candidateSaveButton` | Button | `MOD-TODO-001`を開く | — |
+| `reviewFinishButton` | Button | 確認を終える。未保存Candidateがある場合は破棄確認へ進む。 | — |
 | `unsavedLeaveModal` | Modal | `保存せずに戻りますか` | — |
 
 **機能説明:** UserがAI resultを確認し、保存するCandidateを選択する。
 
-**処理内容:** AI result表示 → Candidate選択 → Detail編集 → ToDo保存。Result表示だけでは保存しない。保存前に離れる場合はConfirmを表示する。
+**処理内容:** AI result表示 → Candidate選択 → Detail編集 → ToDo保存。Result表示だけでは保存しない。`確認を終える`で未保存Candidateがあれば既存のConfirmを表示し、現在のSessionでSaved ToDoが0件ならHome、1件以上ならToDo listへ進む。Candidateが0件でも結果を読んだ後に終了できる。保存済みToDoは破棄しない。
 
-**State:** Analyzing、Partial/unknown、分類不明、未確認、Provider error、Retry、Candidate selection。
+**State:** Analyzing、Partial/unknown、分類不明、未確認、Provider error、Retry、Candidate 0件、Candidate selection。
 
 **Privacy:** AI Error 2回目は画像をMemoryに保持してReviewへ戻れる。Cancel、App終了、Session expiry、Background 5分超過で未保存データを削除する。
 
@@ -271,6 +273,7 @@ status: Draft - implementation reference
 |---|---|---|:---:|
 | `profileTitle` | Text | Profile | — |
 | `accountSummary` | Card | Account情報 | — |
+| `profileDisplayNameInput` | Input | 表示名（任意）。空欄で保存すると未設定。 | ○ |
 | `osNotificationPermission` | Text | Granted / Denied | — |
 | `notificationSettingSwitch` | Switch | App Notification setting | ○ |
 | `notificationSchedule` | Text | 3日前 / 1日前 | — |
@@ -279,7 +282,7 @@ status: Draft - implementation reference
 
 **機能説明:** UserがAccountとNotificationを管理する。
 
-**処理内容:** Setting取得 → OS PermissionとApp settingを別表示 → Save。最初のToDo保存成功後にPermissionを要求するが、拒否されてもToDoをBlockしない。
+**処理内容:** Setting取得 → OS PermissionとApp settingを別表示 → Save。`display_name`は`API-PROFILE-002`で任意に更新・空欄化できる。最初のToDo保存成功後にPermissionを要求するが、拒否されてもToDoをBlockしない。
 
 **State:** Loading、Save success/error、Permission、Delete error/success。
 
@@ -383,3 +386,4 @@ status: Draft - implementation reference
 | 0.1 | 2026/10/30 | 基本設計書(Android)の構成に合わせた詳細版。 |
 | 0.2 | 2026/10/30 | 実装用に説明、TBDおよび処理内容を整理し、主要なLayout情報に絞った。 |
 | 0.3 | 2026/10/30 | Round 1 B1: 全文翻訳Modalのデータ取得、Retry、期限切れ表示をAPI Contractと同期。 |
+| 0.4 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Review終了Action、任意表示名の入力を同期。 |

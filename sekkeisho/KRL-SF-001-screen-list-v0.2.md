@@ -2,7 +2,7 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - v0.2 design baseline
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面一覧 |
 | 文書コード | KRL-SF-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -111,7 +111,7 @@ UI表示言語とAI説明言語は別の概念として扱う。
 | `SCR-HOME-001` | ダッシュボード | Screen | 今日、何を先に対応すべきか | 期限超過、近日期限、未完了ToDo、完了件数、月別支払履歴、書類読取ボタン | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-002` | Login後、主ナビゲーション、`SCR-DOC-001`、`SCR-TODO-001`、`SCR-PROFILE-001` | Loading、Empty、Overdue、Due soon、Completed、Payment empty/multiple、Error | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-DOC-001` | 書類撮影 | Screen | 書類を読み取れる状態で撮れるか | カメラプレビュー、撮影、ページ追加、キャンセル | `FR-DOC-001` | Home -> `SCR-DOC-001` -> `SCR-DOC-002` | Permission、Permission denied、Camera error、Capturing、Page count | `CONFIRMED` |
 | `SCR-DOC-002` | 撮影画像確認・送信 | Screen | 送信前に、ページと説明言語を確認できるか | ページ一覧、並び替え、削除、再撮影、品質結果、AI説明言語、送信 | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004` | `SCR-DOC-001` -> `SCR-DOC-002` -> `SCR-AI-001`、戻る -> 撮影 | Empty、Quality OK、Quality warning、Quality NG、Language未選択、Sending、Retry | `CONFIRMED` / `DESIGN DECISION v0.2` |
-| `SCR-AI-001` | AI解析結果確認 | Screen（同一フロー内の拡張ページ） | この書類を理解し、何を保存するか判断できるか | 分類、重要度、説明、原文確認、全文翻訳入口、ToDo候補、保存 | `FR-AI-001`〜`FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> `SCR-AI-001`; `MOD-AI-001`、`MOD-TODO-001` | Analyzing、Partial/unknown、分類不明、Provider error、Retry、Candidate selection | `CONFIRMED` / `DESIGN DECISION v0.2` |
+| `SCR-AI-001` | AI解析結果確認 | Screen（同一フロー内の拡張ページ） | この書類を理解し、何を保存するか判断できるか | 分類、重要度、説明、原文確認、全文翻訳入口、ToDo候補、保存、確認を終える | `FR-AI-001`〜`FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> `SCR-AI-001`; `MOD-AI-001`、`MOD-TODO-001` | Analyzing、Partial/unknown、分類不明、Provider error、Retry、Candidate 0件、Candidate selection | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-TODO-001` | ToDo一覧 | Screen | 保存したToDoを、どれから対応するか確認できるか | 未完了・近日期限・期限超過・完了履歴、並び替え、絞り込み | `FR-TODO-002` | Home -> ToDo、行選択 -> `MOD-TODO-001` | Loading、Empty、Filter result、Overdue、Completed、Error | `DESIGN DECISION v0.2` |
 | `SCR-PROFILE-001` | プロフィール | Screen | 自分のアカウントと通知動作を管理できるか | アカウント情報、通知許可、通知設定、アカウント削除 | `FR-AUTH-003`, `FR-NOT-001` | 主ナビゲーション、`MOD-AUTH-001` | Loading、Save success/error、Permission、Delete error/success | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `MOD-AI-001` | 全文翻訳 | Modal（モバイルではFull-height sheet） | 長い翻訳を最後まで読めるか | 全文翻訳、スクロール、原文/翻訳の区別、閉じる | `FR-AI-004` | `SCR-AI-001` -> Modal -> `SCR-AI-001` | Loading、Long text scroll、Translation error、Retry | `DESIGN DECISION v0.2` |
@@ -182,7 +182,7 @@ AI説明言語は送信ボタンの直前に置く。未選択の場合、送信
 
 結果の順番は「結論 -> 根拠 -> 行動」とする。
 
-1. 書類分類: `行政`、`保険`、`税金`、`分類不明`。
+1. 書類分類: `行政`、`保険`、`税金`、`住居・家賃`、`公共料金`、`学校関係`、`分類不明`（codeは`KRL-DATA-001` §4.0）。
 2. 重要度: `高`、`中`、`低`、または根拠不足時の`未判定`。
 3. AIの短い説明。選択したAI説明言語で表示する。
 4. 期限、金額、対応内容などの抽出情報。
@@ -278,7 +278,7 @@ SCR-HOME-001
        -> Candidateを個別選択
        -> MOD-TODO-001: 編集、請求書画像保存を任意選択
        -> 選択ToDo保存
-  -> SCR-HOME-001またはSCR-TODO-001
+  -> 「確認を終える」: 保存済みToDo 0件ならSCR-HOME-001、1件以上ならSCR-TODO-001
 ```
 
 ### 7.3 ToDo管理フロー
@@ -326,7 +326,7 @@ SCR-PROFILE-001
 | `FR-DOC-001` | `SCR-DOC-001`, `SCR-DOC-002` | 複数ページ、順序、削除、再撮影 | Covered | v0.2の最大ページ数は10。 |
 | `FR-DOC-002` | `SCR-DOC-002` | 品質OK、注意、NG、再撮影 | Covered | 技術的な閾値は画像処理検証で定義。 |
 | `FR-AI-001` | `SCR-AI-001` | Analyzing、結果、Partial、Error、Retry | Covered | ProviderとJSON契約は`KRL-AI-001`で定義。 |
-| `FR-AI-002` | `SCR-AI-001` | 行政、保険、税金、分類不明 | Covered | 分類不明でも結果確認を継続できる。 |
+| `FR-AI-002` | `SCR-AI-001` | 7 Categoryと分類不明 | Covered | 分類不明でも結果確認を継続できる。 |
 | `FR-AI-003` | `SCR-AI-001`, `MOD-TODO-001` | 重要度、理由、ユーザー修正 | Covered | `未判定`を安全な状態として表示する。 |
 | `FR-AI-004` | `SCR-DOC-002`, `SCR-AI-001`, `MOD-AI-001` | 送信前言語選択、説明、全文翻訳 | Covered | UI表示言語とAI説明言語を分離。 |
 | `FR-AI-005` | `SCR-AI-001`, `MOD-TODO-001` | ToDo、期限、金額、未確認値 | Covered | 不明値は推測せず`未確認`。 |
@@ -372,7 +372,7 @@ SCR-PROFILE-001
 
 | No. | 項目 | 決定先 |
 |---:|---|---|
-| 1 | 登録項目、メール確認、パスワード規則、Token/Session | API・認証設計 |
+| 1 | メール確認とToken/Sessionの詳細 | API・認証設計。表示名は任意・空欄可。 |
 | 2 | AI Provider、Model、JSON Schema、Confidence、Provider error | `KRL-AI-001` |
 | 3 | 画像品質検出の技術閾値と端末別性能 | 画像処理技術検証 |
 | 4 | AI送信画像と一時結果の保持・破棄タイミング | `KRL-DATA-001`、AI設計 |
@@ -401,3 +401,4 @@ SCR-PROFILE-001
 |---|---|---|
 | 0.1 | 2026/10/28 | 初版案。Screen、Modal、UI State、FRカバレッジを整理。 |
 | 0.2 | 2026/10/30 | 起動ルーティング、主ナビゲーション、Dashboardの情報優先順位、多ページ上限、品質状態、AI Retry、Candidate選択、Payment表示、通知権限、アクセシビリティおよびTBDの責任範囲を設計判断として明文化。 |
+| 0.3 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Candidate終了時の遷移、表示名の任意性を同期。 |

@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -226,7 +226,10 @@ AI error
 | 未処理Candidateがある | `SCR-AI-001`に残り、続けて選択できる。 |
 | 画像を見直したい | Userが選んだ場合だけ`SCR-DOC-002`へ戻る。 |
 | Reviewで画像を変更した | AI resultをStaleにし、再解析する。 |
-| 全Candidateを処理した | Homeまたは`SCR-TODO-001`へ進む。 |
+| 全Candidateを処理した | `SCR-AI-001`で「確認を終える」を選べる。自動で結果画面を閉じない。 |
+| Userが「確認を終える」を選んだ | 未保存Candidateがあれば既存の`保存せずに戻りますか`で破棄を確認する。Session内の保存済みToDoが1件以上なら`SCR-TODO-001`、0件なら`SCR-HOME-001`へ進む。 |
+
+Candidateが0件でも解析結果の説明を表示し、Userが「確認を終える」を押した時に`SCR-HOME-001`へ戻す。未選択Candidateが残る限り自動遷移しない。保存済みToDoの件数は現在のAnalysis Sessionに紐づくSave成功数で判断し、失敗したSaveや選択のみのCandidateは数えない。終了時は`API-DOC-004`でSessionのTransient dataを破棄するが、保存済みToDoは削除しない。
 
 ### 8.3 保存前に離れる
 
@@ -235,7 +238,7 @@ AI error
 | User action | 動作 |
 |---|---|
 | Cancel | `SCR-AI-001`に残る。 |
-| Confirm | 未保存Candidate、AI result、未保存画像を削除する。保存済みToDoは残す。 |
+| Confirm | `API-DOC-004`で未保存Candidate、AI result、未保存画像を削除する。保存済みToDoは残す。保存済みToDoがある場合は、その旨を確認文に補足する。Backによる終了もSave成功数0件ならHome、1件以上ならToDo listへ進む。削除Errorは成功と表示せず、Retryを案内する。 |
 | Appを閉じる | 次回起動時にTransient dataを復元しない。 |
 
 ## 9. FLOW-TODO-002 - ToDo・Payment管理
@@ -330,7 +333,9 @@ graph LR
 | `SCR-DOC-002` | Quality NG | Detected | 同ScreenのError state | AI送信をBlock |
 | `SCR-AI-001` | 全文翻訳 | Result available | `MOD-AI-001` | 保存なし |
 | `SCR-AI-001` | Candidate編集 | Candidate exists | `MOD-TODO-001` | Draftのみ |
-| `MOD-TODO-001` | Save | User confirms | `SCR-AI-001`またはHome/ToDo | Selected ToDoを保存 |
+| `MOD-TODO-001` | Save | User confirms | `SCR-AI-001` | Selected ToDoを保存しReviewまたは終了Actionへ |
+| `SCR-AI-001` | 確認を終える | Session内Saved ToDoが1件以上 | `SCR-TODO-001` | 未保存Candidateは確認後に破棄、保存済みToDoは保持 |
+| `SCR-AI-001` | 確認を終える | Session内Saved ToDoが0件 | `SCR-HOME-001` | 未保存Candidateは確認後に破棄、ToDoを作成しない |
 | `MOD-TODO-001` | Retry image | Previous image Error | `MOD-TODO-001` | ImageだけRetry |
 | `SCR-HOME-001` | ToDo | Always | `SCR-TODO-001` | 保存済みToDoを読む |
 | `SCR-TODO-001` | Row select | Row exists | `MOD-TODO-001` | ToDoを編集 |
@@ -343,7 +348,6 @@ graph LR
 |---|---|
 | Background 5分後のTransient image purge | React Native Lifecycle設計 |
 | 画像変更時の再解析確認文言 | Basic Design / Layout |
-| 全Candidate処理後の遷移先 | Screen Flow review |
 | Invoice image save Errorの再表示UI | Basic Design / API設計 |
 | Overdue後のNotification | Notification設計 |
 | Account削除時の完全削除・Backup | `KRL-DATA-001` |
@@ -368,3 +372,4 @@ graph LR
 | 0.2 | 2026/10/30 | Reviewで確認した保存前Confirm、AI Retry/Privacy、Notification、PaymentおよびCandidate継続処理を反映。 |
 | 0.3 | 2026/10/30 | 開発メンバー向けに重複説明とレビュー用情報を整理し、短い実装参照形式に変更。 |
 | 0.4 | 2026/10/30 | Round 1 B1: 全文翻訳のOn-demand RequestとError復帰を明記。 |
+| 0.5 | 2026/10/30 | Round 1 B3/F12: Candidate終了操作、0件/保存ありの遷移とSaved ToDo保護を確定。 |

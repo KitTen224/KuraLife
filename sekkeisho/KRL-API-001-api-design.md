@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -143,8 +143,9 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `email` | Lowercase normalize、最大254文字、Email format。 |
 | `password` | 12-72文字。PasswordをLogに出さない。 |
 | `password_confirmation` | Passwordと一致する。 |
+| `display_name` | 任意。省略、`null`または空白だけの場合はProfileの`NULL`にする。入力する場合はTrim後1-80文字。入力なしをValidation Errorにしない。 |
 
-Successは`201 Created`。重複Emailは`409 EMAIL_ALREADY_EXISTS`とする。
+Successは`201 Created`。Userと`user_profiles`を作成し、`display_name`未入力でも登録・Session作成を許可する。重複Emailは`409 EMAIL_ALREADY_EXISTS`とする。
 
 #### API-AUTH-002 - Login
 
@@ -182,7 +183,7 @@ Responseは`priority_summary`、最大5件の`todo_preview`、`payment_summary`�
 | `analysis_session_id` | Transient analysis session ID。User ownershipを確認する。 |
 | `candidate_id` | 保存対象のCandidate ID。 |
 | `title`, `action` | Userが確認・編集した内容。 |
-| `category`, `importance` | `行政`、`保険`、`税金`または未確認状態。 |
+| `category`, `importance` | Categoryは`KRL-DATA-001` §4.0の7 code。Importanceは`high/medium/low/unknown`。不明なCategoryは`unknown`。 |
 | `due_at`, `amount` | 不明の場合は`null`。推測値を入れない。 |
 | `payment` | `billing_month`、`issued_at`、`payment_state`。 |
 | `invoice_image_requested` | UserがInvoice image保存を選択した場合だけ`true`。 |
@@ -228,9 +229,13 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 - `POST /api/v1/analysis-sessions/{id}/retry`：同じBatchで1回だけRetryする。RetryもQuotaを1回消費する。
 - AI解析Retryが許可された場合、`error -> queued -> analyzing`と遷移する。Active Sessionは`queued`と`analyzing`の両方を含む。
 - 2回目のAI Errorでは`AI_REVIEW_REQUIRED`を返し、画像をTransientとして保持してReviewまたはCancelへ戻す。3回目のRetryは不可。
-- `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Logout、Session expiredまたはTimeout時にCandidate、AI result、未保存画像を削除する。
+- `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Reviewの「確認を終える」、Logout、Session expiredまたはTimeout時にCandidate、AI result、未保存画像を削除する。保存済みToDoは削除しない。現在のSessionでSave成功したToDoの件数に応じた遷移先はMobileが`KRL-SF-002` §8.2に従い決める。
 
 `API-DOC-002`の`result`は検証済みの`document_summary`、`document_language: ja`、`category`、`importance`、`candidates[]`および`warnings[]`を返す。Candidateの`due_at`は`YYYY-MM-DD`または`null`である。Provider schemaの`due_date`をBackendでValidation後に`due_at`へ写し、時刻/端末Timezoneを推測して付けない。`POST /todos`にもUserが確認・編集した`due_at`を渡す。全文翻訳の本文はこのResponseに含めない。
+
+`category`と`candidates[].category`は`KRL-DATA-001` §4.0の7 codeだけを許可する。Providerの`kuralife-ai-result-v2`を検証し、旧v1や未知codeは成功結果として返さない。`unknown`でもReviewを続けられ、Userが確認・修正したCategoryをToDoへ保存する。
+
+原文が完全な令和日付の場合は`KRL-AI-001`の正規化・原文照合後の値だけを`due_at`に採用する。欠損、無効な暦日、変換不一致または期限かどうか不明な日付は`null`とし、`warnings[]`に確認理由を含める。UserはReviewで日付を確認・編集できる。ResponseやToDoには時刻を補完しない。
 
 #### API-DOC-005 - Full translation
 
@@ -265,6 +270,10 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuotaを消費しない。Providerへ送信したRequestはSuccess/Errorに関係なく1回として数える。Backendに`AI_GLOBAL_DAILY_LIMIT`と`AI_ENABLED`を設け、費用またはPrivacy問題がある場合は全体停止できるようにする。
 
 ### 6.4 Invoice image・Notification・Account
+
+#### API-PROFILE-001 / 002
+
+`GET/PATCH /api/v1/me`では`display_name`をStringまたは`null`で扱う。`PATCH`で省略した場合は既存値を維持し、`null`または空白だけを指定した場合は`NULL`へ更新する。非空値はTrim後1-80文字でValidationする。Name未設定でもProfile、Dashboard、ToDoを使用できる。`ui_language`とAI説明言語は別項目として扱う。
 
 #### API-IMG-001 - Invoice image
 
@@ -353,3 +362,4 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 0.2 | 2026/10/30 | Gemini Backend adapter、Quota、Privacy、Retry、ToDo/Image分離および主要API仕様を整理。 |
 | 0.3 | 2026/10/30 | MVP modelを`gemini-3.8-flash`に決定し、Structured Outputs利用をAPI ruleへ追加。 |
 | 0.4 | 2026/10/30 | Round 1 B1: `queued`開始、Resultの`due_at`、全文翻訳APIと言語CodeをAI Contractへ同期。 |
+| 0.5 | 2026/10/30 | Round 1 B3/F05/F10/F12/NEW-01: 7 Category、令和日付、Review終了、任意`display_name`を反映。 |

@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -57,7 +57,7 @@ User
 | `TBL-USER-003` | UserDevice | Master | Long-term | Device、Push token、OS Permission。 |
 | `TBL-NOTIF-001` | NotificationSetting | Master | Long-term | App notificationのON/OFF。 |
 | `TBL-NOTIF-002` | NotificationRule | Master | Long-term | 期限3日前・1日前のRule。 |
-| `TBL-CAT-001` | Category | Master | Long-term | `行政`、`保険`、`税金`、`unknown`。 |
+| `TBL-CAT-001` | Category | Master | Long-term | MVPの7 codeを本書で定義し、AI/API/UIとDB seedで共有する。 |
 | `TBL-IMP-001` | ImportanceLevel | Master | Long-term | `low`、`medium`、`high`、`unknown`。 |
 | `TBL-ANL-001` | AnalysisSession | Transient | 最大5分 | AI処理の状態。 |
 | `TBL-ANL-002` | AnalysisPage | Transient | Session中 | Page順と一時画像参照。 |
@@ -72,12 +72,26 @@ User
 
 ## 4. Core Table specification
 
+### 4.0 Category master（`TBL-CAT-001`）
+
+| code | label_ja | 対象 |
+|---|---|---|
+| `administrative` | 行政 | 行政関係の書類 |
+| `insurance` | 保険 | 保険関係の書類 |
+| `tax` | 税金 | 税金関係の書類 |
+| `housing` | 住居・家賃 | 住居・家賃関係の書類 |
+| `utility` | 公共料金 | 電気・ガス・水道などの請求書類 |
+| `school` | 学校関係 | 学校関係の書類 |
+| `unknown` | 分類不明 | 根拠不足、判定不能 |
+
+`administrative`、`insurance`、`tax`は統合しない。AI分類が不確かな場合は`unknown`とし、異なる既知Categoryへ推測して押し込まない。DocumentとCandidateのCategory、および保存されたToDo/Payment recordの`category_code`は同じMaster codeを参照する。UserがReviewで修正したCategoryを保存し、元のAI分類に自動で戻さない。
+
 ### 4.1 User / Profile / Notification
 
 | Entity | 主な項目 | 関係・ルール |
 |---|---|---|
 | User | `user_id`, `email_normalized`, `account_status`, timestamps | `account_status`: `active`、`deletion_requested`、`deleting`、`deleted`。Password/TokenはAuth管理。 |
-| UserProfile | `user_id`, `display_name`, `ui_language`, `timezone` | Userと1:1。AI explanation languageとは分離する。 |
+| UserProfile | `user_id`, `display_name`, `ui_language`, `timezone` | Userと1:1。`display_name`は任意・NULL可。登録時に未入力でもProfile行を作成する。AI explanation languageとは分離する。 |
 | UserDevice | `device_id`, `user_id`, `platform`, encrypted `push_token`, `os_permission_status` | User 1:N。OS PermissionはBackend権限と別管理。 |
 | NotificationSetting | `user_id`, `app_notification_enabled` | Userと1:1。Permission拒否でもToDoをBlockしない。 |
 | NotificationRule | `rule_id`, `user_id`, `rule_code`, `lead_days`, `enabled` | User 1:N。初期値は3日・1日。将来7日等を追加可能。 |
@@ -191,3 +205,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.1 | 2026/10/30 | Logical data model、Lifecycle、Privacyおよび拡張ルールを整理。 |
 | 0.2 | 2026/10/30 | Entity、Relation、Transient AI、Quota、Payment、Invoice imageおよびAccount deletionを実装用に整理。 |
 | 0.3 | 2026/10/30 | Round 1 B1: Session Status、翻訳Transient Refおよび`due_date`から`due_at`へのMappingを明記。 |
+| 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: MVPの7 Category codeと日本語Label、`display_name`の任意性を確定。 |
