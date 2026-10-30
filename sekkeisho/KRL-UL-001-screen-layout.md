@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.5
+version: 0.6
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -281,17 +281,18 @@ status: Draft - implementation reference
 | `profileTitle` | Text | Profile | — |
 | `accountSummary` | Card | Account情報 | — |
 | `profileDisplayNameInput` | Input | 表示名（任意）。空欄で保存すると未設定。 | ○ |
-| `osNotificationPermission` | Text | Granted / Denied | — |
+| `osNotificationPermission` | Text + action | 未確認 / 許可 / 暫定許可 / 拒否。拒否時は端末設定への案内 | — |
 | `notificationSettingSwitch` | Switch | App Notification setting | ○ |
-| `notificationSchedule` | Text | 3日前 / 1日前 | — |
+| `notificationSchedule` | Text | 期限3日前 / 1日前、09:00 JST。期限超過後の追加Pushなし | — |
+| `notificationEffectiveState` | Text | App OFF / OS拒否 / Token未登録 / 送信対象。FCM受理を端末到達と表示しない | — |
 | `profileSaveButton` | Button | Setting保存 | — |
 | `deleteAccountButton` | Button | `MOD-AUTH-001`を開く | — |
 
 **機能説明:** UserがAccountとNotificationを管理する。
 
-**処理内容:** Setting取得 → OS PermissionとApp settingを別表示 → Save。`display_name`は`API-PROFILE-002`で任意に更新・空欄化できる。最初のToDo保存成功後にPermissionを要求するが、拒否されてもToDoをBlockしない。
+**処理内容:** Setting取得 → OS PermissionとApp settingを別表示 → Save。`display_name`は`API-PROFILE-002`で任意に更新・空欄化できる。最初のToDo保存成功後にPermissionを要求し、許可なら`API-NOTIF-003`でDeviceを同期する。拒否・取消なら送信不可の理由と端末設定への案内を表示し、ToDoをBlockしない。App OFFは`API-NOTIF-002`で保存し、未送信Reminderを止める。Logout/Account切替時はDeviceをRevokeする。Rule日数の個別編集UIはMVPに追加しない。
 
-**State:** Loading、Save success/error、Permission、Delete error/success。
+**State:** Loading、Save success/error、Permission unknown/granted/provisional/denied、Device sync error、App OFF、Delete error/success。
 
 ### 4.10 画面レイアウト（画面名：全文翻訳、画面ID：MOD-AI-001）
 
@@ -339,7 +340,7 @@ status: Draft - implementation reference
 | 処理 | 内容 |
 |---|---|
 | Session check | ValidはDashboard、InvalidはLogin。未保存Transient dataは復元しない。 |
-| Notification | 最初のToDo保存成功後にPermissionを要求する。拒否しても主要FlowをBlockしない。 |
+| Notification | 最初のToDo保存成功後にPermissionを要求する。拒否しても主要FlowをBlockしない。09:00 JSTの3日前/1日前だけを対象にし、期限超過は画面警告のみ。 |
 | AI Retry | 同じBatchは2回目のError後に3回目Retryをしない。Reviewへ戻って画像変更時は新しい解析とする。 |
 | Transient data | Cancel、App close、Session expiry、Background 5分超過で未保存画像とAI resultを削除する。 |
 | Invoice image | Userが保存を選択した場合だけ保存する。保存ErrorのRetryはToDo Detailから行う。Dashboardは画像を開く時だけ5分URLを要求し、期限切れなら再取得する。 |
@@ -370,7 +371,7 @@ status: Draft - implementation reference
 | 3 | AI Provider、JSON Schema、Error形式 | AI設計 |
 | 4 | 画像品質検出の技術閾値 | 画像処理技術検証 |
 | 5 | Account削除時の完全削除、保持、Backup | Data設計 |
-| 6 | Notification channelとOverdue後の扱い | Notification設計 |
+| 6 | FCM/APNs Native設定とOS別受信/Preview動作 | 実機Test。ChannelとOverdue動作はB5で定義済み。 |
 | 7 | Invoice image表示時の端末Cache/Preview終了動作の実機確認 | Test仕様。Private Storage、保存Lifecycle、5分URLはData/API設計で定義済み。 |
 
 ## 8. 実装チェックリスト
@@ -395,3 +396,4 @@ status: Draft - implementation reference
 | 0.3 | 2026/10/30 | Round 1 B1: 全文翻訳Modalのデータ取得、Retry、期限切れ表示をAPI Contractと同期。 |
 | 0.4 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Review終了Action、任意表示名の入力を同期。 |
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Dashboard内のPayment個別操作、未確認月、5分Image URL表示Stateを追加。 |
+| 0.6 | 2026/10/30 | Round 1 B5/F03: Profileの09:00 JST表示、OS/App/Device状態とPush権限Errorを追加。 |

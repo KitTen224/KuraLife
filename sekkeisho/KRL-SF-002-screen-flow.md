@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.6
+version: 0.7
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -270,7 +270,7 @@ graph LR
 |---|---|---|
 | 未期限 | 期限まで3日より長い | 期限日を表示。3日前/1日前に通知。 |
 | 近日期限 | 期限まで3日以内 | `近日期限`を表示。 |
-| 期限超過 | 期限を過ぎ、未完了 | `期限超過`を表示。After overdueは`TBD`。 |
+| 期限超過 | 期限を過ぎ、未完了 | `期限超過`をDashboard/ToDoで表示し、追加Pushはしない。 |
 | 完了 | Userが完了を記録 | `完了`、`completed_at`を表示。未送信通知を停止。 |
 | 期限未確認 | `due_at = 未確認` | 通知を作らない。 |
 
@@ -294,9 +294,15 @@ graph LR
 
 | タイミング | 動作 |
 |---|---|
-| Profileを開く | OS PermissionとApp settingを分けて表示する。 |
-| 最初のToDo保存後 | Notification Permissionを要求する。主要FlowはBlockしない。 |
-| Permission拒否 | ToDo保存、完了、履歴確認は利用できる。 |
+| Profileを開く | OS PermissionとApp settingを分け、MVP固定の3日前/1日前・09:00 JSTと有効/無効の理由を表示する。日数別Toggleは作らない。 |
+| 最初のToDo保存後 | Notification Permissionを要求する。許可時はFCM登録を`API-NOTIF-003`で同期する。主要FlowはBlockしない。 |
+| Permission拒否/取消 | Device登録をRevokeし、ToDo保存、完了、履歴確認は利用できる。ProfileにOS設定への案内を出す。 |
+| App setting OFF/ON | OFFは`API-NOTIF-002`で未送信/Retry待ちをCancel。ONはOS Permission/Tokenが有効な場合だけ未来の予定を対象とする。 |
+| ToDo期限変更・完了・削除 | 未送信/Retry待ちをCancelし、期限変更だけ新期限の未来の3日前/1日前を再計算する。FCM受理済みPushは取消不能。 |
+| 09:00 JSTの予定日 | 未完了・期限あり・App/OS許可・有効DeviceだけをDevice別に送る。一時Errorは同日最大3試行。過期ToDoにはPushしない。 |
+| Pushを開く | `todo_id`から最新状態を取得し、有効ToDoなら`MOD-TODO-001`を開く。削除済み/権限なしなら`SCR-HOME-001`に戻して現在状態を表示する。 |
+
+FCMのMessage IDはProvider受理を示し、端末に表示された証拠ではない。Foreground/Background/通知Previewの実機動作は`KRL-TS-001`で検証する。独立Notification Screenは作らない。
 
 ### 10.2 アカウント削除
 
@@ -346,6 +352,10 @@ graph LR
 | `SCR-HOME-001` | Payment行Delete confirm | Record Owner | 同ScreenのConfirm/結果state | `API-PAY-002`で一件削除。Cancel時は変更なし |
 | `SCR-HOME-001` | 画像を表示 | 保存済みImage IDあり | 同ScreenのInline image state | `API-IMG-002`を開く時に呼ぶ。期限切れなら再取得 |
 | `SCR-TODO-001` | Row select | Row exists | `MOD-TODO-001` | ToDoを編集 |
+| `MOD-TODO-001` | Due edit / Complete / Delete | Owner operation succeeds | 同ModalまたはToDo一覧 | 未送信NotificationをCancel。Due editは未来の予定だけ再計算 |
+| `SCR-PROFILE-001` | Notification OFF/ON | Save success | 同Screen | `API-NOTIF-002`で更新し、OS Permissionとは別状態を表示 |
+| Push tap | `todo_id`を再取得 | 有効ToDo | `MOD-TODO-001` | 現在のToDoを表示。Pushの旧本文を正としない |
+| Push tap | `todo_id`を再取得 | 削除済み/権限なし | `SCR-HOME-001` | 現在状態を表示。古いPushからデータを復元しない |
 | `SCR-PROFILE-001` | Delete | Always | `MOD-AUTH-001` | Confirm前は変更なし |
 | `MOD-AUTH-001` | Confirm delete | Success | `SCR-AUTH-002` | Session無効化 |
 
@@ -356,7 +366,7 @@ graph LR
 | Background 5分後のTransient image purge | React Native Lifecycle設計 |
 | 画像変更時の再解析確認文言 | Basic Design / Layout |
 | Invoice image save Errorの再表示UI | Basic Design / API設計 |
-| Overdue後のNotification | Notification設計 |
+| FCM/APNsの実機受信・Token API Version | Native実装/Device test。Overdue PushなしはB5で決定済み。 |
 | Account削除時の完全削除・Backup | `KRL-DATA-001` |
 
 ## 13. 実装チェックリスト
@@ -381,3 +391,4 @@ graph LR
 | 0.4 | 2026/10/30 | Round 1 B1: 全文翻訳のOn-demand RequestとError復帰を明記。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F12: Candidate終了操作、0件/保存ありの遷移とSaved ToDo保護を確定。 |
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別操作、ToDo削除後の履歴、画像表示URLのOn-demand取得を追加。 |
+| 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST Push、Permission/App設定、期限変更時Cancel、過期のUI表示を同期。 |

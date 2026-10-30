@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.5
+version: 0.6
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -93,9 +93,9 @@ User
 |---|---|---|
 | User | `user_id`, `email_normalized`, `account_status`, timestamps | `account_status`: `active`、`deletion_requested`、`deleting`、`deleted`。Password/TokenはAuth管理。 |
 | UserProfile | `user_id`, `display_name`, `ui_language`, `timezone` | Userと1:1。`display_name`は任意・NULL可。登録時に未入力でもProfile行を作成する。AI explanation languageとは分離する。 |
-| UserDevice | `device_id`, `user_id`, `platform`, encrypted `push_token`, `os_permission_status` | User 1:N。OS PermissionはBackend権限と別管理。 |
-| NotificationSetting | `user_id`, `app_notification_enabled` | Userと1:1。Permission拒否でもToDoをBlockしない。 |
-| NotificationRule | `rule_id`, `user_id`, `rule_code`, `lead_days`, `enabled` | User 1:N。初期値は3日・1日。将来7日等を追加可能。 |
+| UserDevice | `device_id`, `user_id`, `device_key_hash`, `platform`, encrypted `push_token`, `push_token_hash`, `os_permission_status`, `token_updated_at`, `last_seen_at`, `revoked_at` | User 1:N。Tokenは暗号化し、比較用HashはKeyed HMAC。OS PermissionはApp設定と分離する。同一Tokenの有効Ownerを一人に限定する。 |
+| NotificationSetting | `user_id`, `app_notification_enabled` | Userと1:1。MVP初期値はONだが、OS Permissionを得るまでは送信しない。Permission拒否でもToDoをBlockしない。 |
+| NotificationRule | `rule_id`, `user_id`, `rule_code`, `lead_days`, `enabled` | User 1:N。MVPは3日・1日を有効にSeedし、ProfileではApp全体のON/OFFを操作する。追加日数は本Batchで増やさない。 |
 
 ### 4.2 Analysis transient data
 
@@ -134,9 +134,18 @@ ToDo保存とInvoice image保存は別Lifecycleとする。Image保存Errorで�
 
 | Entity | 主な項目 | ルール |
 |---|---|---|
-| NotificationDelivery | `notification_delivery_id`, `user_id`, `todo_id`, `rule_id`, `scheduled_at`, `sent_at`, `status`, `error_code` | 同じToDo・Ruleの送信を重複作成しない。 |
+| NotificationDelivery | `notification_delivery_id`, `user_id`, `todo_id`, `rule_id`, `device_id`, `scheduled_at`, `sent_at`, `status`, `attempt_count`, `next_attempt_at`, `provider_message_id`, `error_code` | ToDo・Rule・09:00 JSTの予定時刻・Deviceごとに一件。`sent_at`はFCM受理時刻であり、端末表示時刻ではない。 |
 | AIUsageDaily | `user_id`, `jst_date`, `request_count`, `success_count`, `error_count`, `last_request_at`, `model_id` | `user_id + jst_date`を一意とし、5 provider requests/User/dayを管理する。 |
 | AIUsageEvent | user reference、model、page数、status、duration、error code | 最大30日。画像、Raw prompt、PIIは保存しない。 |
+
+#### Notification delivery lifecycle（B5）
+
+- FCMをiOS/Android共通Gatewayとし、iOSではAPNs連携が必要。BackendはFCM HTTP v1へServer側の短命OAuth credentialで送信する。Service Account秘密鍵、Push token、Authorization headerはMobile bundle・API Response・Logに出さない。`@react-native-firebase/app`と`@react-native-firebase/messaging`はReact Native側の実装候補としてD2で承認済みだが、Native project/実機適合性は実装時に検証する。
+- 初回ToDo保存成功後にOS Permissionを要求する。Userが許可したDeviceだけ登録し、Token取得時・Refresh時・App復帰時にOwnerとPermissionを更新する。Logout、Account切替、Token無効判定では旧DeviceをRevokeする。同じTokenが別Userで登録された場合、旧Ownerの有効Deviceを無効化してから新Ownerへ関連付ける。Permission拒否・App setting OFFでもToDoを使える。
+- `due_at`がある未完了・未削除ToDoの3日前と1日前、`Asia/Tokyo`の09:00を`scheduled_at`としてUTC保存する。Schedulerはその時刻に有効なRule・App設定・OS Permission・Tokenを確認してDevice単位のDeliveryを作る。09:00後に新規作成または期限変更したToDoの当日分は遡ってPushせず、未来の予定だけ対象にする。`due_at`未確認、期限超過、Completed、Deletedでは作らない。過期はDashboard/ToDoの警告だけでPushしない。予定日を過ぎた通知は後日送らない。
+- 送信直前にToDoの状態/期限、Rule、App設定、Device Owner/Permission/Revocationを再確認する。期限変更、完了、削除、設定OFFまたはDevice無効化で未送信・Retry待ちのDeliveryを`cancelled`にする。新しい期限の未来の予定だけ再計算し、過去の09:00分を推測して再送しない。既にFCMに受理されたPushは取り消せない。
+- Delivery状態は`queued -> sending -> accepted`、明示的な一時Errorなら`retry_wait -> sending`（合計最大3試行）、恒久Errorなら`failed`、送信前に対象外なら`cancelled`、Timeoutなど受理結果が不明なら`unknown`とする。`accepted`はFCMの受理であり端末到達の証拠ではない。`unknown`とWorker異常終了後に残った`sending`は受理済みの可能性があるため自動再送しない。
+- 一時ErrorのRetryは同じJST予定日内だけ。FCMの`Retry-After`を優先し、なければ指数Backoff（初回待ち最低1分、Jitterあり）を使う。Token無効はDeviceをRevokeして再送しない。FCMに渡す有効期間は予定JST日の23:59:59までとし、遅延した古いPushを翌日へ持ち越さない。Push本文は確認済みのToDo名と期限のみとし、金額・書類原文・画像・Payment情報を含めない。
 
 ## 5. Relationship・Constraint
 
@@ -148,6 +157,7 @@ ToDo保存とInvoice image保存は別Lifecycleとする。Image保存Errorで�
 | ToDo - InvoiceImage | 1:N | MVP UIは1枚でもModelは複数を許可する。 |
 | PaymentRecord - InvoiceImage | 0:1（MVPの有効画像） | Image側に任意FK。Record削除時はFKだけ外し、ToDo所有のImageは残す。 |
 | ToDo - ToDoEvent | 1:N | Create、Update、Complete、Deleteを記録する。 |
+| ToDo/Rule/Device - NotificationDelivery | 1:N | 同じ予定時刻とDeviceの重複を防ぐ。送信前は最新ToDo/Permission/設定を確認する。 |
 | AnalysisSession - Page/Candidate | 1:N | Page順、Candidate選択状態を保持する。 |
 | AnalysisCandidate - ToDo | 0..1:1 | Save時だけlinkする。 |
 | User - AIUsageDaily | 1:N | `user_id + jst_date`をUniqueにする。 |
@@ -206,6 +216,7 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 - [ ] Durable/Transient、Candidate/ToDoの境界が明確である。
 - [ ] Paymentの月・発行日・期限・支払日・状態を分離し、同月・同種類を統合していない。
 - [ ] ToDoをSoft DeleteしてもPaymentRecordを一件ずつ保持し、未リンクRecordを編集・削除できる。
+- [ ] FCM受理と端末到達を区別し、Device単位の09:00 JST予定、最大3回のRetry、期限/設定変更時のCancelを追跡できる。
 - [ ] Invoice imageをPrivate Storageで扱い、Public URLを保存していない。
 - [ ] User/JST date単位のAI quota、Account deletion、Backup expiryを管理できる。
 - [ ] Master/child tableによりCategory、Rule、Imageを追加できる。
@@ -220,3 +231,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.3 | 2026/10/30 | Round 1 B1: Session Status、翻訳Transient Refおよび`due_date`から`due_at`へのMappingを明記。 |
 | 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: MVPの7 Category codeと日本語Label、`display_name`の任意性を確定。 |
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: PaymentRecordの独立Lifecycle、ToDo Soft Delete時のUnlink、Image行Linkと5分signed URLを定義。 |
+| 0.6 | 2026/10/30 | Round 1 B5/F03: FCM Device、09:00 JSTのDelivery、Retry/Cancel/OverdueとProvider受理状態を定義。 |

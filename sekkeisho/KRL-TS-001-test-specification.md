@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.6
+version: 0.7
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -42,7 +42,7 @@ Requirement -> User Flow -> Screen -> API -> Data -> Test Case
 | ToDo | Candidate選択、編集、個別保存、未保存状態、完了、削除 |
 | Payment | 月/未確認月、発行日、期限、支払状態、複数Record、Dashboard個別編集・削除、ToDo削除後の履歴 |
 | Invoice image | 任意保存、ToDoとのpartial success、DetailからのRetry、Private storage、5分URL再取得 |
-| Notification | 初回ToDo保存後のPermission、3日前/1日前、Due unknown、Completed停止 |
+| Notification | 初回ToDo保存後のPermission、3日前/1日前の09:00 JST、FCM Device lifecycle、Retry/Cancel、過期UI |
 | Security/Data | Ownership、Idempotency、Cascade delete、Log privacy、DB constraint |
 | NFR | File size、Timeout、Concurrency、Response time、Retry safety |
 
@@ -92,7 +92,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | FR-AI-001 - 005・`KRL-FL-001` §5 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`analysis_*` | TC-AI-001 - 018 |
 | FR-TODO-001/002・`KRL-FL-001` §5 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 010 |
 | FR-PAY-001/002・`KRL-FL-001` §5 | Dashboard、ToDo Detail | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002`、`payment_records`、`invoice_images` | TC-PAY-001 - 007、TC-SEC-003 |
-| FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile | `API-NOTIF-*`、`notification_deliveries` | TC-NOT-001 - 003 |
+| FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile、ToDo Detail | `API-NOTIF-001～004`、`JOB-NOTIF-001/002`、`user_devices`、`notification_deliveries` | TC-NOT-001 - 007、TC-SEC-002 |
 | FR-DASH-001・`KRL-FL-001` §5 | `SCR-HOME-001` | `API-HOME-001`、`todos` | TC-DASH-001 |
 | Privacy/Security | All protected resources | Auth、RLS、private storage、usage | TC-SEC-001 - 006 |
 | NFR | Backend、queue、upload | Laravel、Gemini adapter、DB | TC-NFR-001 - 004 |
@@ -169,16 +169,20 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
-| TC-NOT-001 | 処理・Permission | 初めてToDoをSaveする。OS Permissionが未決定/許可/拒否の各状態を確認する。 | 初回Save後にPermissionを要求する。拒否してもToDo保存、完了、履歴確認をBlockしない。 |
-| TC-NOT-002 | 処理・日時 | `Asia/Tokyo`基準でDueの3日前、1日前、当日をScheduler実行する。 | 3日前と1日前だけdeliveryを作成する。日時計算を端末Timezoneに依存しない。 |
-| TC-NOT-003 | 境界値 | Due unknown、ToDo completed、Notification app setting OFFのToDoをScheduler実行する。 | Deliveryを作成せず、Completed後の未送信通知を停止する。 |
+| TC-NOT-001 | 処理・Permission | 最初のToDoをSaveし、OS Permission未決定/許可/暫定許可/拒否、App設定ON/OFFでProfileを開く。 | Save成功後だけPermissionを要求する。拒否でもToDo保存/完了/履歴をBlockしない。OSとApp状態、固定の3日前/1日前・09:00 JSTを別表示し、送信不可の理由を示す。MVPで日数別Toggleは出さない。 |
+| TC-NOT-002 | 処理・日時 | `Asia/Tokyo`の月末/年末/閏日を含むDueで、3日前・1日前の08:59/09:00、当日、翌日をScheduler実行する。09:00後に同日対象のToDoを新規保存/期限変更し、DeviceのTimezoneも変える。 | 3日前と1日前の09:00 JSTに有効Deviceごとに一件を予定し、UTCに正しく保存する。09:00前/当日/翌日や期限不明では新規Pushなし。09:00後の新規/変更分を遡って送らない。端末Timezoneに依存せず、翌日へ送信を持ち越さない。 |
+| TC-NOT-003 | 境界値 | Due unknown、ToDo completed/deleted、Notification App OFF、OS denied、Tokenなし/Revoked、Rule OFFを混在させてSchedulerを実行する。 | 対象外のDeliveryを作らず、既存の未送信/Retry待ちはCancelする。過期ToDoはDashboard/ToDoで警告のみ、追加Pushなし。 |
+| TC-NOT-004 | Device lifecycle | A01のiOS/Android 2台でPermission許可→Token登録/Refresh→Logout/Account切替。A02が同じ端末Tokenを登録し、無効Token/Permission取消も試す。 | `API-NOTIF-003/004`がOwnerとInstallationを検証してUpsert/Revokeする。Tokenは暗号化、比較用HashはKeyed HMAC。同じTokenの有効Ownerは一人。旧Owner/無効Deviceへの新規Pushなし。Token/SecretをResponse/Logに出さない。 |
+| TC-NOT-005 | 再計算・Concurrency | 09:00 Jobを並列起動し、送信直前/FCM Request開始直後にToDoのDue変更、Complete、Delete、App OFFを行う。別の有効Deviceも登録する。 | `(todo_id, rule_id, scheduled_at, device_id)`で重複行を作らず、送信前にEligibilityを再確認する。未送信の旧予定はCancel、新Dueの未来の予定だけ対象。FCM Requestと変更が競合した受理済み分は取消済みと偽らず、Tap時に最新ToDoを読む。 |
+| TC-NOT-006 | Provider・Retry | FCM 200+Message ID、429/500/503、`Retry-After`、`UNREGISTERED`、不正Payload、Credential Error、TimeoutとWorker Crash中の`sending`を模擬する。JST日末と3回目失敗も試す。 | 200は`accepted`でFCM受理のみを記録。明示的一時Errorだけ同日最大3試行、`Retry-After`とBackoffを守る。無効TokenはRevoke、恒久ErrorはFailed、Timeout/不明な`sending`は`unknown`で自動再送しない。日末後は送らず、FCM TTL/APNs expirationは予定JST日末を越えない。 |
+| TC-NOT-007 | 実機・遷移・Privacy | iOS/APNsとAndroid API 33+の実機でForeground/Background/Quit受信、Push Tap、OS Permission拒否とLock Screen Previewを確認する。送信後にToDoを削除してTapする。 | `@react-native-firebase/app`/`messaging`で受信でき、Tap時はOwner APIの最新ToDoを表示する。削除済み/権限なしはHomeへ戻る。本文はToDo名/期限だけで金額・書類原文・画像なし。FCM受理を端末表示のPASSとしない。OS側Preview制限とLogout直後の既発行Pushを別途記録する。 |
 
 ## 11. Database, Security and Privacy test cases
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
 | TC-SEC-001 | Security | A01のTokenでA02のToDo、Analysis、Image URLを取得・更新する。 | 401/403またはNot Found相当を返し、A02のデータを推測できない。 |
-| TC-SEC-002 | Security | Mobile bundle、通常API Response、Application log、Queue logを検索する。`API-IMG-002`のResponseは別に確認する。 | Gemini key、DB credential、Password、Auth Token、Raw prompt、Raw image、PIIを露出しない。例外として`API-IMG-002`だけは短命のsigned URLをResponseに返すが、Bundle・DB・Log・Analyticsには保存しない。 |
+| TC-SEC-002 | Security | Mobile bundle、通知関連API Response、Application/Queue/FCM Logを検索する。`API-IMG-002`とOwner向けToDo Responseは別に確認する。 | Gemini key、DB credential、FCM Service Account/Push token、Password、Auth Token、Raw prompt、Raw imageを露出しない。PIIをLogや非Owner Responseに出さない。Owner向けToDo Responseは必要なUser dataを返し、`API-IMG-002`だけは短命のsigned URLを返すが、そのURLをBundle・DB・Log・Analyticsには保存しない。 |
 | TC-SEC-003 | Security | A01/A02のInvoice imageを保存し、A01でA02のIDと自分のIDに`API-IMG-002`を要求する。Response header、List、DB、App/Server log、Analyticsを確認する。 | Private bucket、Owner確認、別Ownerは404。自分の保存済みImageだけ300秒URLを要求時に発行し、`Cache-Control: no-store`。Public permanent URLを作らず、URL/Storage keyをListや永続・Logに残さない。既発行URLの即時失効は保証しない。 |
 | TC-SEC-004 | Data | A01のAccount deletionをConfirmし、関連users/profile/todo/payment/image/session/usageを確認する。 | User所有データをDeletion Jobで削除し、SessionをRevokeする。Backup retentionは設計値以内である。 |
 | TC-SEC-005 | Data | `analysis_sessions`、`analysis_pages`、`analysis_candidates`の期限切れデータをPurgeする。 | Transient dataだけがhard deleteされ、Saved ToDo/Paymentは削除されない。 |
@@ -219,7 +223,7 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 | TC-TODO-001 - TC-TODO-010 | TBD | TBD | NOT RUN | - |
 | TC-PAY-001 - TC-PAY-007 | TBD | TBD | NOT RUN | - |
 | TC-DASH-001 | TBD | TBD | NOT RUN | - |
-| TC-NOT-001 - TC-NOT-003 | TBD | TBD | NOT RUN | - |
+| TC-NOT-001 - TC-NOT-007 | TBD | TBD | NOT RUN | - |
 | TC-SEC-001 - TC-SEC-006 | TBD | TBD | NOT RUN | - |
 | TC-NFR-001 - TC-NFR-004 | TBD | TBD | NOT RUN | - |
 
@@ -254,3 +258,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.4 | 2026/10/30 | Round 1 B1: AI言語、Session Status、翻訳APIおよび`due_at` MappingのTestを更新。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F09/F10/F12/NEW-01: 令和日付、7 Category、Review終了、任意表示名とFLのAC追跡Testを追加。 |
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment個別操作、Record/ToDo/Image lifecycle、5分URLのOwner・Expiry Testを追加。 |
+| 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST、Device lifecycle、FCM Retry/Cancel/Overdue、実機受信Testを追加。 |

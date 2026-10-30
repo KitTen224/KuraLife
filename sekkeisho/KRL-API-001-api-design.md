@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.6
+version: 0.7
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -131,6 +131,8 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-PROFILE-002` | `PATCH /me` | Profile更新 | `SCR-PROFILE-001` | Yes |
 | `API-NOTIF-001` | `GET /me/notification-settings` | Notification設定取得 | Profile | Yes |
 | `API-NOTIF-002` | `PATCH /me/notification-settings` | Notification設定更新 | Profile | Yes |
+| `API-NOTIF-003` | `POST /me/devices` | Push Token登録・Refresh・Permission同期 | Login後/ToDo初回保存後/App復帰 | Yes |
+| `API-NOTIF-004` | `DELETE /me/devices/{id}` | Logout/端末切替時にDevice Revoke | Logout/Account切替 | Yes |
 | `API-ACCOUNT-001` | `DELETE /me` | Account削除 | `MOD-AUTH-001` | Yes |
 
 ## 6. 主要API仕様
@@ -159,7 +161,7 @@ Inputは`email`と`password`。Successは`200 OK`。Login Errorは`INVALID_CREDE
 #### API-AUTH-003 / 004
 
 - `GET /api/v1/auth/session`：有効ならUser summaryを返す。期限切れは`401 SESSION_EXPIRED`。
-- `POST /api/v1/auth/logout`：現在のTokenをrevokeし、ClientはLocal TokenとTransient dataを削除する。
+- `POST /api/v1/auth/logout`：現在のTokenをRevokeする。認証済みの現在Device IDをRequestに含めた場合は、そのUserのDeviceも同じ処理でRevokeする。ClientはLocal TokenとTransient dataを削除する。Network Error時はServer側Revoke成功を推測せず、次回認証後にDevice状態を同期する。
 
 ### 6.2 Dashboard・ToDo・Payment
 
@@ -208,9 +210,9 @@ Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存し
 
 - `GET /api/v1/todos`：`view=all|overdue|due_soon|completed`、`sort=due_at_asc|importance_desc|created_at_desc`、最大20件/page。
 - `GET /api/v1/todos/{id}`：ToDo detail取得。ToDoが有効な場合、関連するPayment record IDと保存済みInvoice image IDの一覧も返す。URLやStorage keyは返さない。
-- `PATCH /api/v1/todos/{id}`：`title`、`action`、`due_at`、`amount`、`importance`を編集する。既存の`payment`編集を同時に送る場合は対象`payment_record_id`を必須にし、Owner/ToDo一致を確認して一件だけ更新する。複数Recordを月やCategoryで推測して選ばない。ToDoの`due_at`とPaymentの`due_at`は別Fieldであり、明示されない側を自動変更しない。
-- `POST /api/v1/todos/{id}/complete`：Userの完了記録を保存し、未送信Notificationを停止する。
-- `DELETE /api/v1/todos/{id}`：Confirm後にSoft Deleteする。同じDB Transactionで紐付くPayment recordの`todo_id`を`NULL`にし、Record履歴は保持する。関連Invoice imageは既存Policyに従って削除し、以後新しいView URLを発行しない。FKのON DELETE SET NULLだけに依存しない。
+- `PATCH /api/v1/todos/{id}`：`title`、`action`、`due_at`、`amount`、`importance`を編集する。既存の`payment`編集を同時に送る場合は対象`payment_record_id`を必須にし、Owner/ToDo一致を確認して一件だけ更新する。複数Recordを月やCategoryで推測して選ばない。ToDoの`due_at`とPaymentの`due_at`は別Fieldであり、明示されない側を自動変更しない。ToDoの`due_at`を変えた場合だけ未送信ReminderをCancelし、新しい未来の予定を再計算する。
+- `POST /api/v1/todos/{id}/complete`：Userの完了記録を保存し、未送信/Retry待ちNotificationをCancelする。
+- `DELETE /api/v1/todos/{id}`：Confirm後にSoft Deleteする。同じDB Transactionで紐付くPayment recordの`todo_id`を`NULL`にし、Record履歴は保持する。関連Invoice imageは既存Policyに従って削除し、以後新しいView URLを発行しない。未送信/Retry待ちNotificationもCancelする。FKのON DELETE SET NULLだけに依存しない。
 
 ### 6.3 AI解析・Gemini API
 
@@ -312,7 +314,20 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 
 `GET/PATCH /api/v1/me/notification-settings`
 
-BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo保存後にPermissionを要求するが、拒否されてもToDoをBlockしない。NotificationはJapan timeで期限3日前と1日前に作成し、`due_at`不明またはCompletedのToDoには作成しない。
+`GET`は`app_notification_enabled`、有効Ruleの`lead_days: [3,1]`と09:00 `Asia/Tokyo`の表示情報を返す。現在端末のOS PermissionはMobileがOSから読み取り、ServerのApp設定と別表示する。`PATCH`はOwnerの`app_notification_enabled`だけをBooleanで更新し、成功後は未送信/Retry待ちDeliveryを再評価する。OFFならCancel、ONなら未来の予定だけ対象にする。MVPではRule日数をこのAPIから編集しない。初期App設定はONだが、OS PermissionとTokenがない間は送信しない。最初のToDo保存成功後にPermissionを要求し、拒否されてもToDoをBlockしない。
+
+#### API-NOTIF-003 / 004 - Device token lifecycle
+
+- `POST /api/v1/me/devices`：認証済みUserが`installation_key`（端末InstallationごとのRandom ID）、`platform: ios|android`、`os_permission_status: granted|provisional|denied`、許可時の`push_token`を送る。`granted/provisional`にはTokenが必須。Serverは`installation_key`をHash化し、Tokenを暗号化保存、比較用にKeyed HMACを保存する。User + InstallationでUpsertして`device_id`を返し、Token Refresh/App復帰時に`token_updated_at`とPermissionを更新する。TokenをResponse/Logへ返さない。
+- `denied`の場合は同じUser/Installationの有効DeviceをRevokeし、Tokenを保持しない。別Userが同じTokenを登録した場合は旧Ownerの有効Deviceを先にRevokeする。Token/Installationが不正なら`422 VALIDATION_ERROR`。MobileはLogout/Account切替前に`DELETE /api/v1/me/devices/{id}`を呼び、SDK側の登録も無効化する。ServerはOwner IDのみRevokeして`204`を返す。他Userまたは存在しないIDは`404 RESOURCE_NOT_FOUND`。Network ErrorでServer Revokeが未確認ならSuccessと推測せず、次回同期時に再試行する。現在のSDK VersionでToken APIかInstallation ID APIのどちらを使うかはNative実装時に確認する。
+- iOSはAPNs連携、Android API 33以降は`POST_NOTIFICATIONS`を考慮する。`@react-native-firebase/app`と`@react-native-firebase/messaging`のNative設定と実機疎通はImplementation gateで検証する。Permission拒否/取消はToDo管理を止めず、ProfileにはOS状態とApp設定を別々に示す。
+
+#### JOB-NOTIF-001 / 002 - 期限通知の生成・FCM送信
+
+- `JOB-NOTIF-001`はServerが09:00 `Asia/Tokyo`に起動し、`due_at - 3日`または`due_at - 1日`が当日のToDoだけを対象にする。`scheduled_at`はそのJST 09:00のUTC時刻を保存する。09:00後に新規保存/期限変更したToDoの当日分は遡って送らない。未期限/Completed/Deleted/過期、App OFF、Rule OFF、OS Permissionなし、Revoke済み/Tokenなしは送信対象外。ToDo・Rule・Device・予定時刻のUniqueで二重Job起動時も一件だけ作成する。予定日を過ぎた未送信分は翌日に送らない。過期ToDoは画面の警告だけにする。
+- `JOB-NOTIF-002`はDeliveryを一件ずつ原子的にClaimし、各試行の直前にToDoの期限/状態、Rule、App設定、Device Owner/Permission/Tokenを再確認する。期限変更、完了、削除、設定OFF、Device Revoke時の未送信・Retry待ちを`cancelled`にする。`PATCH /todos/{id}`の期限変更と`POST /todos/{id}/complete`/`DELETE /todos/{id}`は同じCancel/再計算を起動し、新期限の未来の3日/1日の予定だけ次回対象にする。FCM Request開始と状態変更が競合した場合、既に受理されたPushは取消不能なので、Tap時に最新ToDoを再取得する。Worker異常終了で`sending`に残った行は`unknown`へ移し、自動再送しない。
+- Laravel BackendからFCM HTTP v1へService Account由来の短命OAuth Tokenで送る。FCMの`200` + Message IDで`status=accepted`と`sent_at`を記録するが、これは端末表示の証拠ではない。Push本文は`ToDo「<title>」の期限は<due_date>です。`とする。`<due_date>`はToDoの`due_at`を`Asia/Tokyo`の表示日付に変換した値であり、DB/APIのField名は`due_at`のままとする。金額、書類原文、画像、Payment詳細を含めない。Data payloadは`todo_id`だけとし、Tap時はOwner APIから最新ToDoを取得する。FCM保持期限は予定JST日の23:59:59までに設定する。
+- 明示的な一時Error（429/500/503）は`Retry-After`を優先し、なければ1分以上からの指数Backoff + Jitterで同じ予定JST日内に合計最大3試行する。`UNREGISTERED`はTokenをRevokeして再送しない。`INVALID_ARGUMENT`はPayload妥当性を確認し、妥当な時だけToken無効として扱う。Credential/設定Errorは`failed`として運用確認に回す。Request Timeoutなど受理の有無が不明な場合は`unknown`で自動再送しない。`accepted`をDevice到達と表示しない。
 
 #### API-ACCOUNT-001
 
@@ -357,6 +372,7 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | ToDo Detail / Image | `API-TODO-003`～`006`、`API-IMG-001` | Image ErrorでもSaved ToDoを保持する。 |
 | Profile / Delete | `API-PROFILE-*`、`API-NOTIF-*`、`API-ACCOUNT-001` | Permission拒否でも主要機能をBlockしない。 |
 | Payment / Image view | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002` | Record IDごとに操作し、画像URLはOwner確認後に要求時だけ発行する。 |
+| Deadline / Notification | `API-NOTIF-001`～`004`、`JOB-NOTIF-001/002` | `FR-NOT-001`の3日前/1日前・09:00 JST、Device別送信、Retry/Cancelを追跡する。 |
 
 ## 10. 実装前の確認事項
 
@@ -365,7 +381,7 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 1 | Gemini model ID、現行Free Tier quota、Data-use、Retention | `KRL-AI-001` / Provider確認 |
 | 2 | Logical entity、Quota counter、Queue、Purge jobの物理設計 | `KRL-DATA-001` / `KRL-TD-001` |
 | 3 | Geminiの品質、Latency、Usage量およびTest document | `KRL-TS-001` |
-| 4 | Push transport、Secret rotation、Global limitの環境値 | Architecture / Operation |
+| 4 | FCM/APNs CredentialのProvisioning・Rotation、Native SDK適合性、Pushの運用上限 | Architecture / Operation。Provider/09:00/RetryはB5で決定済み。 |
 
 ## 11. チェックリスト
 
@@ -376,6 +392,7 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 - [ ] 未選択CandidateをToDoに保存しない。
 - [ ] Invoice image RetryはToDo detailだけにある。
 - [ ] 同月・同種類のPayment recordを統合しない。
+- [ ] 通知をDevice別に送信し、FCM受理をDevice到達と誤表示せず、期限変更/完了/削除/設定OFFで未送信分をCancelする。
 - [ ] Free Tierで実際の個人情報を使用しない。
 - [ ] API Error、Usage logおよびDeletion処理をTest仕様へ追跡できる。
 
@@ -389,3 +406,4 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 0.4 | 2026/10/30 | Round 1 B1: `queued`開始、Resultの`due_at`、全文翻訳APIと言語CodeをAI Contractへ同期。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F10/F12/NEW-01: 7 Category、令和日付、Review終了、任意`display_name`を反映。 |
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別編集/削除、ToDo Soft Delete時Unlink、Image ID別5分View URLを定義。 |
+| 0.7 | 2026/10/30 | Round 1 B5/F03: FCM Device登録、09:00 JSTのDispatch、3回以内Retry、Cancel/OverdueとDelivery状態を定義。 |

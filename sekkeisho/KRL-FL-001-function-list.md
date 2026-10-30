@@ -2,7 +2,7 @@
 document_id: KRL-FL-001
 document_name: 機能一覧
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft
 | プロジェクト名 | KuraLife |
 | 文書名 | 機能一覧 |
 | 文書コード | KRL-FL-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -47,7 +47,7 @@ status: Draft
 | 10 | FR-AI-005 | AI | 対応情報抽出 | 書類からToDo、期限、金額などの対応情報を抽出する。 | 保存前にユーザーが確認 |
 | 11 | FR-TODO-001 | ToDo | ToDo確認・編集・登録 | AIが抽出したToDoを確認・編集し、必要なものだけ登録する。 | 1書類から複数登録可能 |
 | 12 | FR-TODO-002 | ToDo | ToDo進捗管理 | ToDoの未完了・完了状態と完了履歴を管理する。 | 完了後は期限通知を停止 |
-| 13 | FR-NOT-001 | 通知 | 期限通知 | サーバーの日本時間を基準に、期限の3日前と1日前に通知する。 | 通知文例：`ToDo「<title>」の期限は<due_date>です。` |
+| 13 | FR-NOT-001 | 通知 | 期限通知 | サーバーの日本時間を基準に、期限の3日前と1日前の09:00 JSTにFCM Pushを予定する。過期後は画面警告のみ。 | 通知文例：`ToDo「<title>」の期限は<due_date>です。`。一時Errorは同日最大3試行。 |
 | 14 | FR-DASH-001 | ダッシュボード | 状況一覧表示 | 未完了、近日期限、期限超過、完了済みのToDoを一覧表示する。 | — |
 | 15 | FR-PAY-001 | 支払 | 請求書画像保存 | ユーザーが選択した場合に限り、請求書画像を保存する。 | 自動保存しない |
 | 16 | FR-PAY-002 | 支払 | 月別支払履歴 | 支払年月、発行日、期限、支払日、支払状態などを管理する。 | 同じ月・同じ種類の複数記録を登録可能 |
@@ -63,12 +63,12 @@ status: Draft
 
 - アカウント削除時のデータ削除・保持ルール。
 - AIサービス、モデル、JSON形式、信頼度およびエラー処理。
-- 通知の送信チャネル、通知設定および期限超過後の扱い。
+- FCM/APNs Credential運用、Native SDK実機接続および端末別受信結果の検証。送信チャネル、09:00 JST、期限超過後PushなしはB5で定義済み。
 - 画面遷移、画面レイアウト、API、データベースの詳細。
 
 ## 5. 受入条件（FR別）
 
-Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で承認されたD7/D9から3件を追加し、合計86件とする。元の83件を一括して`CONFIRMED`にしない。追加3件も実装・Test結果を意味せず、B4の設計上の受入条件である。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
+Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で3件、B5で4件の設計上のACを追加し、合計90件とする。元の83件を一括して`CONFIRMED`にせず、追加ACも実装・Test結果を意味しない。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
 
 | FR | AC ID範囲 | 主なTest ID |
 |---|---|---|
@@ -84,7 +84,7 @@ Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-00
 | `FR-AI-005` | `AC-AI-005-01〜04` | `TC-AI-003/010/015/016` |
 | `FR-TODO-001` | `AC-TODO-001-01〜05` | `TC-TODO-001/002/003/005/009` |
 | `FR-TODO-002` | `AC-TODO-002-01〜05` | `TC-TODO-007/010` |
-| `FR-NOT-001` | `AC-NOT-001-01〜07` | `TC-NOT-001/002/003`、B5 |
+| `FR-NOT-001` | `AC-NOT-001-01〜11` | `TC-NOT-001〜007`、`TC-SEC-002` |
 | `FR-DASH-001` | `AC-DASH-001-01〜05` | `TC-DASH-001` |
 | `FR-PAY-001` | `AC-PAY-001-01〜05` | `TC-PAY-003/004/007`、`TC-SEC-003` |
 | `FR-PAY-002` | `AC-PAY-002-01〜09` | `TC-PAY-001/002/005/006` |
@@ -210,8 +210,12 @@ Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-00
 - `AC-NOT-001-05`: 完了したToDoに未送信Reminderを送らない。
 - `AC-NOT-001-06`: 期限不明のToDoを通知対象から除外する。
 - `AC-NOT-001-07`: Lock screenに不要な個人情報を表示しない。
+- `AC-NOT-001-08`（B5設計）: FCM経由でiOS/Androidの許可済みDeviceへ、期限3日前/1日前の09:00 JSTを予定時刻としてPushを送る。
+- `AC-NOT-001-09`（B5設計）: 一時的な送信拒否は同じ予定JST日内に合計最大3回試行し、無効TokenはRevokeして再送しない。同じToDo・Rule・予定時刻・DeviceのDelivery行を重複作成しない。Provider経由の端末表示の厳密一回性は保証しない。
+- `AC-NOT-001-10`（B5設計）: 完了・削除・期限変更・通知OFFで未送信Reminderを取消し、期限超過後は画面警告だけを表示する。
+- `AC-NOT-001-11`（B5設計）: FCM受理を端末表示と誤認せず、Permission拒否やLogout/Account切替でもToDo操作を止めず、旧Deviceへの新規送信を停止する。
 
-`AC-NOT-001-01/06`はDraftのIDを維持した重複条件。文言、配信方法、RetryなどはB5で確定する。
+`AC-NOT-001-01/06`はDraftのIDを維持した重複条件。B5のProvider・時刻・Retry・Overdueは`KRL-API-001`の`API-NOTIF-001～004`/`JOB-NOTIF-001/002`で定義する。実機受信は`TC-NOT-004～007`の実施まで`NOT RUN`。
 
 **`FR-DASH-001` 状況一覧表示**
 
@@ -254,4 +258,5 @@ B4の実装参照は`KRL-API-001`の`API-PAY-001/002`と`KRL-TS-001`の`TC-PAY-0
 | 0.1 | 2026/10/28 | MVPの16機能を一覧化。 |
 | 0.2 | 2026/10/30 | Round 1 B3/F05/F09/F12/NEW-01: 7 Categoryを同期し、Draftの83 AC IDを日本語の受入条件案として整理。 |
 | 0.3 | 2026/10/30 | Round 1 B4/F11/F13: 承認済みD7/D9に対応する3 ACを追加し、Payment画像とRecord lifecycleを具体化。既存83 ACはPROPOSEDのまま。 |
+| 0.4 | 2026/10/30 | Round 1 B5/F03: D2で承認されたFCM、09:00 JST、Retry/Overdueの4 ACを追加。既存83 ACはPROPOSEDのまま。 |
 

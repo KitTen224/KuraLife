@@ -2,7 +2,7 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - v0.2 design baseline
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面一覧 |
 | 文書コード | KRL-SF-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -113,7 +113,7 @@ UI表示言語とAI説明言語は別の概念として扱う。
 | `SCR-DOC-002` | 撮影画像確認・送信 | Screen | 送信前に、ページと説明言語を確認できるか | ページ一覧、並び替え、削除、再撮影、品質結果、AI説明言語、送信 | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004` | `SCR-DOC-001` -> `SCR-DOC-002` -> `SCR-AI-001`、戻る -> 撮影 | Empty、Quality OK、Quality warning、Quality NG、Language未選択、Sending、Retry | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-AI-001` | AI解析結果確認 | Screen（同一フロー内の拡張ページ） | この書類を理解し、何を保存するか判断できるか | 分類、重要度、説明、原文確認、全文翻訳入口、ToDo候補、保存、確認を終える | `FR-AI-001`〜`FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> `SCR-AI-001`; `MOD-AI-001`、`MOD-TODO-001` | Analyzing、Partial/unknown、分類不明、Provider error、Retry、Candidate 0件、Candidate selection | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-TODO-001` | ToDo一覧 | Screen | 保存したToDoを、どれから対応するか確認できるか | 未完了・近日期限・期限超過・完了履歴、並び替え、絞り込み | `FR-TODO-002` | Home -> ToDo、行選択 -> `MOD-TODO-001` | Loading、Empty、Filter result、Overdue、Completed、Error | `DESIGN DECISION v0.2` |
-| `SCR-PROFILE-001` | プロフィール | Screen | 自分のアカウントと通知動作を管理できるか | アカウント情報、通知許可、通知設定、アカウント削除 | `FR-AUTH-003`, `FR-NOT-001` | 主ナビゲーション、`MOD-AUTH-001` | Loading、Save success/error、Permission、Delete error/success | `CONFIRMED` / `DESIGN DECISION v0.2` |
+| `SCR-PROFILE-001` | プロフィール | Screen | 自分のアカウントと通知動作を管理できるか | アカウント情報、OS権限、App設定、3日前/1日前・09:00 JST、送信不可の理由、アカウント削除 | `FR-AUTH-003`, `FR-NOT-001` | 主ナビゲーション、`MOD-AUTH-001` | Loading、Save success/error、Permission/Device sync error、Delete error/success | `CONFIRMED` / `DESIGN DECISION B5` |
 | `MOD-AI-001` | 全文翻訳 | Modal（モバイルではFull-height sheet） | 長い翻訳を最後まで読めるか | 全文翻訳、スクロール、原文/翻訳の区別、閉じる | `FR-AI-004` | `SCR-AI-001` -> Modal -> `SCR-AI-001` | Loading、Long text scroll、Translation error、Retry | `DESIGN DECISION v0.2` |
 | `MOD-TODO-001` | ToDo確認・詳細 | Modal（モバイルではBottom sheet） | このToDoを保存・編集・完了できるか | Candidate選択、項目編集、期限・金額、保存、完了、削除、履歴 | `FR-AI-003`, `FR-AI-005`, `FR-TODO-001`, `FR-TODO-002` | `SCR-AI-001`、`SCR-HOME-001`、`SCR-TODO-001` -> Modal | Validation、Save success/error、Completed、Overdue、Unknown value | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `MOD-AUTH-001` | アカウント削除確認 | Modal | 削除による影響を理解して最終確認できるか | 削除対象の説明、キャンセル、最終削除 | `FR-AUTH-003` | `SCR-PROFILE-001` -> Modal -> 成功時Login | Confirm、Cancel、Delete error、Success、Session invalidated | `DESIGN DECISION v0.2` |
@@ -225,7 +225,9 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 - 通知設定はProfileの中に置き、独立したNotification Screenは作らない。
 - 通知権限が未許可でも、ToDo保存や期限管理は利用できる。権限要求で主要フローをブロックしない。`DESIGN DECISION v0.2`
 - 通知の基本スケジュールは期限の3日前と1日前。計算基準は日本時間のサーバーとする。
+- MVPの送信開始は各予定日の09:00 JST。FCM経由でiOS/Androidへ送る。期限超過後はDashboard/ToDoで警告を出し、追加Pushはしない。
 - 通知設定のON/OFF、端末権限の状態、通知が届かない場合の案内を分けて表示する。
+- App設定ONでもOS権限が拒否/取消なら「端末設定で通知を許可してください」と明示し、送信可能とは表示しない。初回ToDo保存後の権限要求を拒否しても主要操作を続ける。
 - アカウント削除は`MOD-AUTH-001`で最終確認する。データの即時削除、保持期間、バックアップの扱いは`KRL-DATA-001`で決める。
 
 ## 6. UI State一覧
@@ -249,7 +251,7 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 | `STATE-AI-004` | Translation error | `MOD-AI-001` | 短い説明と抽出済み情報を残し、全文翻訳だけの失敗として表示する。 | Retry、Close | `DESIGN DECISION v0.2` |
 | `STATE-TODO-001` | Candidate selection | `SCR-AI-001`、`MOD-TODO-001` | Candidateを個別に選択し、選択数を表示する。未選択は保存しない。 | Edit、Save | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `STATE-TODO-002` | Completed/overdue | Home、ToDo、ToDo Modal | 完了、近日期限、期限超過をラベルと日付で示す。 | Open、Undo、Edit | `CONFIRMED` |
-| `STATE-NOT-001` | Notification permission | Home、Profile | OS権限、アプリ設定、送信スケジュールを別々に表示する。 | Settings、Retry、Dismiss | `DESIGN DECISION v0.2` |
+| `STATE-NOT-001` | Notification permission | Home、Profile | OS権限、App設定、3日前/1日前・09:00 JSTを別々に表示する。拒否/暫定許可/Token未登録を送信可能と混同しない。 | OS Settings、再同期、Dismiss | `CONFIRMED B5` / `DESIGN DECISION B5` |
 | `STATE-PAY-001` | Payment empty/multiple | Homeの支払欄 | 月別・対象月未確認別に個別Recordを表示し、同月・同種類でも統合しない。ToDoなしのRecordも表示する。 | Month change、Expand、Edit、Delete confirm | `CONFIRMED` / `DESIGN DECISION B4` |
 | `STATE-PAY-002` | Invoice image save/view | ToDo Modal、Homeの支払欄 | 保存OFF/中/済み/失敗と表示URLのLoading/期限切れ/Errorを区別する。Dashboardは保存Retryを行わない。 | Save、ModalからRetry、行からView inline/URL再取得 | `DESIGN DECISION B4` |
 | `STATE-ACCOUNT-001` | Account deletion result | Profile、Delete Modal | 確認、成功、失敗、Session無効化を表示する。 | Login、Retry、Cancel | `DESIGN DECISION v0.2` |
@@ -336,7 +338,7 @@ SCR-PROFILE-001
 | `FR-AI-005` | `SCR-AI-001`, `MOD-TODO-001` | ToDo、期限、金額、未確認値 | Covered | 不明値は推測せず`未確認`。 |
 | `FR-TODO-001` | `SCR-AI-001`, `MOD-TODO-001` | Candidate個別選択、編集、保存 | Covered | 未選択Candidateは保存しない。 |
 | `FR-TODO-002` | `SCR-HOME-001`, `SCR-TODO-001`, `MOD-TODO-001` | 一覧、並び替え、完了、履歴 | Covered | 初期表示は要対応を優先。 |
-| `FR-NOT-001` | `SCR-HOME-001`, `SCR-PROFILE-001` | 期限表示、3日前/1日前、通知設定 | Covered | チャネルとOS連携詳細は通知設計で定義。 |
+| `FR-NOT-001` | `SCR-HOME-001`, `SCR-PROFILE-001` | 期限表示、3日前/1日前・09:00 JST、FCM/OS/App設定 | Covered at design level | `KRL-API-001`の`API-NOTIF-001～004`、`JOB-NOTIF-001/002`を参照。実機受信は未検証。 |
 | `FR-DASH-001` | `SCR-HOME-001` | 未完了、近日期限、期限超過、完了、重要度 | Covered | 支払欄は別ScreenにせずInline表示。 |
 | `FR-PAY-001` | `MOD-TODO-001`, `SCR-HOME-001` | 保存選択、保存中/失敗、画像Inline表示 | Covered | 初期OFF、ToDo保存とは結果を分離。 |
 | `FR-PAY-002` | `SCR-HOME-001`, `MOD-TODO-001` | 月別、複数record、支払状態 | Covered | 同月・同種類のrecordを統合しない。 |
@@ -381,7 +383,7 @@ SCR-PROFILE-001
 | 3 | 画像品質検出の技術閾値と端末別性能 | 画像処理技術検証 |
 | 4 | AI送信画像と一時結果の保持・破棄タイミング | `KRL-DATA-001`、AI設計 |
 | 5 | Account削除時の即時削除、保持、Backup | `KRL-DATA-001` |
-| 6 | Notification channel、OS permission API、Overdue後の送信ルール | Notification設計 |
+| 6 | FCM/APNsのNative SDK接続、端末別Permission/Foreground動作 | 実装・実機Test。Channel、09:00 JST、Overdue PushなしはB5で定義済み。 |
 | 7 | 請求書画像の端末別表示・Cache動作の実機検証 | `KRL-TS-001`。Private Storage、保存Lifecycle、Signed URL 5分は`KRL-DATA-001`/`KRL-API-001`で定義済み。 |
 | 8 | 画面の最終文言、翻訳品質、実機のRTL/文字量検証 | Basic Design、Localization検証 |
 
@@ -407,3 +409,4 @@ SCR-PROFILE-001
 | 0.2 | 2026/10/30 | 起動ルーティング、主ナビゲーション、Dashboardの情報優先順位、多ページ上限、品質状態、AI Retry、Candidate選択、Payment表示、通知権限、アクセシビリティおよびTBDの責任範囲を設計判断として明文化。 |
 | 0.3 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Candidate終了時の遷移、表示名の任意性を同期。 |
 | 0.4 | 2026/10/30 | Round 1 B4/F11/F13: Payment行の独立操作、未リンクRecord、5分の画像表示URL取得を同期。 |
+| 0.5 | 2026/10/30 | Round 1 B5/F03: FCM、09:00 JST、OS/App設定の区別と過期のUI警告を同期。 |

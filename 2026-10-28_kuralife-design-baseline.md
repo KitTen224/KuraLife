@@ -431,4 +431,11 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED B4/F11` (người dùng duyệt trong chat): Ảnh hóa đơn dùng URL có chữ ký TTL 5 phút để ưu tiên riêng tư. URL được cấp khi người dùng mở ảnh bằng Image ID qua `API-IMG-002`, sau khi kiểm owner; hết hạn thì cấp lại khi yêu cầu. Danh sách payment không chứa URL hoặc Storage key. URL đã cấp có thể còn hiệu lực đến hạn; không hứa thu hồi tức thì.
 - `DESIGN DECISION B4`: Ảnh vẫn thuộc ToDo; `invoice_images.payment_record_id` là liên kết tùy chọn để Dashboard chỉ đúng ảnh của một record. Các ảnh của ToDo đã xóa theo lifecycle hiện có; record vẫn giữ dữ liệu payment. Không tạo Payment Screen mới.
 
+### 2026-10-30 - Remediation Batch B5
+
+- `CONFIRMED B5/F03` (người dùng duyệt trong chat): MVP dùng Firebase Cloud Messaging (FCM) cho iOS/Android, tích hợp React Native qua `@react-native-firebase/app` và `@react-native-firebase/messaging` sau khi xác minh cấu hình native hiện có. iOS cần APNs. Backend gửi lúc 09:00 `Asia/Tokyo` vào ngày trước `due_at` 3 ngày và 1 ngày. Task quá hạn chỉ có cảnh báo trong app, không có push thêm.
+- `CONFIRMED B5/F03` (người dùng duyệt trong chat): Lỗi gửi tạm thời thử lại tối đa 3 lần trong cùng ngày; token không hợp lệ thì ngừng gửi. Chỉ áp dụng với ToDo còn mở, có hạn rõ ràng và app/OS cho phép notification. Các quyết định sẵn có về Permission sau lần lưu ToDo đầu tiên, từ chối Permission không chặn ToDo, và nội dung nhắc tên ToDo + hạn vẫn giữ nguyên.
+- `CONFIRMED B5/F03` (người dùng duyệt bổ sung trong chat): Cả hai mốc 3 ngày và 1 ngày được giữ cố định trong MVP. Profile chỉ bật/tắt notification toàn app; không có công tắc riêng cho từng mốc. Ý tưởng người dùng tùy chỉnh thời điểm trong 企画書 §6.7 để giai đoạn sau, không tự thêm chức năng vào MVP.
+- `DESIGN DECISION B5`: `scheduled_at` lưu UTC tương ứng 09:00 JST; phản hồi FCM chỉ xác nhận provider đã nhận, không chứng minh thiết bị đã hiển thị. Retry chỉ cho lỗi bị từ chối rõ ràng và tạm thời; kết quả timeout không rõ thành công hay chưa không tự gửi lại để tránh bản trùng. Không gửi bù sau ngày nhắc.
+
 Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.
