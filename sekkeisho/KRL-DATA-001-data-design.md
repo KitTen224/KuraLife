@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -86,11 +86,13 @@ User
 
 | Entity | 主な項目 | ルール |
 |---|---|---|
-| AnalysisSession | `analysis_session_id`, `user_id`, `status`, `explanation_language`, `retry_count`, `expires_at` | `analyzing`、`result`、`error`、`cancelled`、`expired`。同一Userの実行中Sessionは1件。 |
+| AnalysisSession | `analysis_session_id`, `user_id`, `status`, `explanation_language`, `retry_count`, `translation_result_ref`, `expires_at` | `queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`。Activeは`queued/analyzing`。翻訳RefはUserがModalを開いた後だけ作成し、Session期限で削除する。 |
 | AnalysisPage | `analysis_page_id`, `analysis_session_id`, `page_no`, `temporary_object_ref`, `quality_status` | 1-10 page、順序を維持。Public URLやDB BLOBを作らない。 |
 | AnalysisCandidate | `candidate_id`, `analysis_session_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `source_page_no`, `save_status`, `saved_todo_id` | `unselected`、`saved`、`discarded`。SaveされたCandidateだけToDoと関連する。 |
 
 AIを表示しただけではDurable dataを作成しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。AI Errorが2回目になった場合はReviewのため画像を一時保持し、同一Batchの3回目Retryは許可しない。
+
+Providerの`candidates[].due_date`はBackendで検証後、AnalysisCandidate/API/ToDoの`due_at`へ日付のみで写す。未確認値は`null`とし、時刻やDevice Timezoneを補完しない。全文翻訳の原文/翻訳文はCandidateやToDoへ保存せず、同じSessionに紐づく暗号化Private Transient Objectとして最大`expires_at`まで保持する。Account削除やSession Purgeの対象に含める。
 
 ### 4.3 ToDo / Payment / Invoice image
 
@@ -188,3 +190,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 |---|---|---|
 | 0.1 | 2026/10/30 | Logical data model、Lifecycle、Privacyおよび拡張ルールを整理。 |
 | 0.2 | 2026/10/30 | Entity、Relation、Transient AI、Quota、Payment、Invoice imageおよびAccount deletionを実装用に整理。 |
+| 0.3 | 2026/10/30 | Round 1 B1: Session Status、翻訳Transient Refおよび`due_date`から`due_at`へのMappingを明記。 |

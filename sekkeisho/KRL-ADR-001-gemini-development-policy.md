@@ -2,7 +2,7 @@
 document_id: KRL-ADR-001
 document_name: Gemini API利用・開発方針
 project_name: KuraLife
-version: 0.1
+version: 0.2
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | Gemini API利用・開発方針 |
 | 文書コード | KRL-ADR-001 |
-| バージョン | 0.1 |
+| バージョン | 0.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -137,7 +137,7 @@ AI_MODE=mock
 AI_ENABLED=true
 GEMINI_MODEL_ID=gemini-3.8-flash
 GEMINI_THINKING_LEVEL=low
-AI_PROMPT_VERSION=kuralife-doc-v1
+AI_PROMPT_VERSION=kuralife-doc-v2
 AI_DAILY_USER_LIMIT=5
 AI_GLOBAL_DAILY_LIMIT=<environment-specific>
 GEMINI_TIMEOUT_SECONDS=60
@@ -167,3 +167,4 @@ AI_USAGE_RETENTION_DAYS=30
 | Version | Date | 内容 |
 |---|---|---|
 | 0.1 | 2026/10/30 | Gemini利用、3段階開発、Quota、Privacy、費用管理および`gemini-3.8-flash`のModel選定を整理。 |
+| 0.2 | 2026/10/30 | Round 1 B1: `ja_simple`説明Instructionの更新に合わせ、解析Prompt Versionを`kuralife-doc-v2`へ変更。 |

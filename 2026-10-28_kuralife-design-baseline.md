@@ -395,7 +395,7 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED`: `SCR-AI-001` là trang mở rộng trong cùng flow của `SCR-DOC-002`, không có navigation entry độc lập.
 - `CONFIRMED`: Chọn ngôn ngữ AI là khu vực inline ngay trước nút gửi trên `SCR-DOC-002`, không tạo Modal riêng.
 - `CONFIRMED`: Ảnh hóa đơn đã lưu hiển thị inline trong khu vực payment của Dashboard, không tạo Modal riêng.
-- `PROPOSED`: Popup bản dịch đầy đủ dùng mã `MOD-AI-001`; cần xác nhận trong bản chốt `画面一覧`.
+- `DESIGN DECISION B1` (duyệt 2026-10-30): Popup bản dịch đầy đủ dùng mã `MOD-AI-001`, phù hợp `画面一覧` v0.2 và `KRL-UL-001`.
 
 ### 2026-10-30 - Quyết định review cho `KRL-SF-002`
 
@@ -407,6 +407,14 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED`: Invoice image save Error chỉ Retry từ `MOD-TODO-001`, không Retry độc lập từ Dashboard.
 - `DESIGN DECISION v0.2`: Sau khi lưu một phần Candidate, user ở lại `SCR-AI-001`; chỉ quay về `SCR-DOC-002` khi user chủ động xem hoặc chụp lại ảnh. Nếu ảnh thay đổi, AI result cũ trở thành stale và phải phân tích lại.
 
+### 2026-10-30 - Remediation Batch B1 (người dùng duyệt kế hoạch trong chat)
+
+- `DESIGN DECISION B1`: Bản dịch toàn văn được yêu cầu khi mở `MOD-AI-001` qua `API-DOC-005` trên cùng Analysis Session. Plan ưu tiên gộp cùng lần phân tích nếu có số liệu phù hợp; hiện chưa có số liệu payload/chi phí/TTL nên dùng nhánh on-demand đã nêu trong plan. Đây là thiết kế của tính năng `FR-AI-004` đã có, không phải chức năng MVP mới.
+- `DESIGN DECISION B1`: `explanation_language` dùng `ja_simple/vi/my/ne/id/km`; `ja_simple` là tiếng Nhật dễ hiểu, khác `document_language: ja` của nguyên văn. UI language vẫn là thiết lập tách biệt. Prompt phân tích cập nhật thành `kuralife-doc-v2` để ghi nhận instruction này.
+- `DESIGN DECISION B1`: Analysis Session dùng `queued -> analyzing -> result` cho lần thành công; `error` có thể Retry một lần về `queued`; `cancelled/expired` là terminal. `completed` chỉ dùng cho ToDo, không dùng làm Session status.
+- `DESIGN DECISION B1`: Provider field `due_date` được kiểm tra rồi chuyển sang internal/API/DB `due_at` dạng ngày hoặc `null`; không bổ sung giờ hay suy đoán ngày thiếu. Quy tắc chuyển 和暦 chi tiết vẫn thuộc F10/B3.
+- `TBD` giữ nguyên cho B3: nhóm category bổ sung ngoài `行政/保険/税金` và `unknown` chưa được chốt thành bộ code cuối cùng. Không thay taxonomy trong B1.
+
 ## Trạng thái
 
-Baseline đang ở trạng thái Draft. Các quyết định kỹ thuật đã chốt được ghi ngày 2026-10-28. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.
+Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.

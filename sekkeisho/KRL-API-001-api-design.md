@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -115,6 +115,7 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-DOC-002` | `GET /analysis-sessions/{id}` | AI status/result取得 | `SCR-AI-001` | Yes |
 | `API-DOC-003` | `POST /analysis-sessions/{id}/retry` | AI Retry | `SCR-AI-001` | Yes |
 | `API-DOC-004` | `DELETE /analysis-sessions/{id}` | Transient data削除 | Cancel / Confirm | Yes |
+| `API-DOC-005` | `POST /analysis-sessions/{id}/translation` | Full translationを要求・取得 | `MOD-AI-001` | Yes |
 | `API-AI-QUOTA-001` | `GET /ai/quota` | AI quota表示 | Review / AI | Yes |
 | `API-TODO-001` | `POST /todos` | Candidateを1件保存 | `MOD-TODO-001` | Yes |
 | `API-TODO-002` | `GET /todos` | ToDo list取得 | `SCR-TODO-001` | Yes |
@@ -209,7 +210,7 @@ Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存し
 | `quality_warning_acknowledged` | Quality `注意`の場合だけ`true`。Quality `NG`は送信不可。 |
 | `client_batch_id` | 二重送信防止用ID。 |
 
-Successは`202 Accepted`で、`analysis_session_id`、`status: analyzing`、`retry_count: 0`、`quota_remaining`を返す。
+Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_count: 0`、`quota_remaining`を返す。Queue jobが開始した時に`analyzing`へ遷移する。
 
 #### Gemini利用ルール
 
@@ -223,10 +224,33 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: analyzing`、`ret
 
 #### API-DOC-002 / 003 / 004
 
-- `GET /api/v1/analysis-sessions/{id}`：`analyzing`、`result`、`error`、`cancelled`、`expired`を返す。
+- `GET /api/v1/analysis-sessions/{id}`：`queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`を返す。`queued`と`analyzing`はPolling継続、`result`だけReview可能。`completed`はSession Statusとして使わない。
 - `POST /api/v1/analysis-sessions/{id}/retry`：同じBatchで1回だけRetryする。RetryもQuotaを1回消費する。
+- AI解析Retryが許可された場合、`error -> queued -> analyzing`と遷移する。Active Sessionは`queued`と`analyzing`の両方を含む。
 - 2回目のAI Errorでは`AI_REVIEW_REQUIRED`を返し、画像をTransientとして保持してReviewまたはCancelへ戻す。3回目のRetryは不可。
 - `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Logout、Session expiredまたはTimeout時にCandidate、AI result、未保存画像を削除する。
+
+`API-DOC-002`の`result`は検証済みの`document_summary`、`document_language: ja`、`category`、`importance`、`candidates[]`および`warnings[]`を返す。Candidateの`due_at`は`YYYY-MM-DD`または`null`である。Provider schemaの`due_date`をBackendでValidation後に`due_at`へ写し、時刻/端末Timezoneを推測して付けない。`POST /todos`にもUserが確認・編集した`due_at`を渡す。全文翻訳の本文はこのResponseに含めない。
+
+#### API-DOC-005 - Full translation
+
+`POST /api/v1/analysis-sessions/{id}/translation`
+
+- Owner本人の`result`状態で、Session期限内に`MOD-AI-001`を開いた場合だけ受け付ける。Requestの言語指定は使わず、Sessionに保存された`explanation_language`を使用する。`ja_simple`はやさしい日本語、原文の`document_language`は`ja`である。
+- 初回または明示的なTranslation Retryは同じ順序の一時Pageを使ってProviderを呼ぶ。送信したRequestは成功/失敗を問わず既存の5回/User/JST日のQuotaとGlobal limitに含める。解析Retry `API-DOC-003`の回数は増やさない。
+- Backendは`KRL-AI-001` §6.6の翻訳専用schemaを検証し、全Pageが揃った場合だけ`200 OK`で`status: available`、`original_text`、`full_translation`、`explanation_language`、`page_count`、`expires_at`を返す。Page区切りと順序を保つ。翻訳途中や欠落を完成した全文として返さない。
+
+| `data`のField | Type / Rule |
+|---|---|
+| `status` | `available`。全Pageの検証成功時だけ返す。 |
+| `original_text` | String。原文をPage順に連結し、Page境界を残す。 |
+| `full_translation` | String。選択言語の翻訳を同じPage順で連結する。 |
+| `explanation_language` | Sessionの`ja_simple/vi/my/ne/id/km`。 |
+| `page_count` | Integer。SessionのPage数と一致する。 |
+| `expires_at` | Sessionの有効期限。既存の5分TTLを延長しない。 |
+
+- 成功した翻訳はSession期限までprivateなTransient領域に置き、再表示はProviderを再呼出しせず返す。通信Retryは同じ`Idempotency-Key`の結果を再利用する。明示的に失敗後再試行する場合は新しいKeyを用いる。Raw document/prompt/provider responseは長期保存やLogへ出さない。
+- 翻訳失敗は`502 TRANSLATION_UNAVAILABLE`で、元の解析Result、短い説明およびCandidateを維持する。ModalはRetryまたはCloseを表示する。期限切れは`410 ANALYSIS_EXPIRED`、非`result`状態は`409 ANALYSIS_NOT_READY`、Quota不足は`429 AI_DAILY_LIMIT_REACHED`とし、Providerを呼ばない。
 
 #### API-AI-QUOTA-001 - Quota
 
@@ -273,10 +297,12 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 403 | `FORBIDDEN` | 権限Errorを表示する。 |
 | 404 | `RESOURCE_NOT_FOUND` | ListまたはDashboardをReloadする。 |
 | 409 | `CONFLICT` / `ANALYSIS_ALREADY_RUNNING` | 二重処理を防ぎ、現在の状態を表示する。 |
+| 409/410 | `ANALYSIS_NOT_READY` / `ANALYSIS_EXPIRED` | 翻訳を開始せず、解析待ちまたは再撮影へ案内する。 |
 | 413 | `FILE_TOO_LARGE` | 画像を圧縮または再撮影する。 |
 | 422 | `VALIDATION_ERROR` / `QUALITY_NG` | FieldまたはQualityを修正する。 |
 | 429 | `AI_DAILY_LIMIT_REACHED` / `RETRY_LIMIT` | 当日または同BatchのRetryを停止する。 |
 | 502/503 | `AI_PROVIDER_ERROR` / `DEPENDENCY_UNAVAILABLE` | Error表示後、許可されたRetryだけ行う。 |
+| 502 | `TRANSLATION_UNAVAILABLE` | 短い説明とCandidateを保持し、Modal内でRetryまたはCloseを表示する。 |
 
 ## 8. Privacy・Usage・Lifecycle
 
@@ -292,7 +318,7 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | Flow / Screen | API | 保存・状態 |
 |---|---|---|
 | Login / Session | `API-AUTH-001`～`004` | Sessionのみ。未保存Transientは復元しない。 |
-| Review → AI | `API-DOC-001`～`004` | AnalysisはTransient。QuotaをBackendで管理する。 |
+| Review → AI → Full translation | `API-DOC-001`～`005` | Analysis/TranslationはTransient。QuotaをBackendで管理する。 |
 | AI Candidate → ToDo | `API-TODO-001` | Userが選択したCandidateだけSaved。 |
 | Dashboard / Payment | `API-HOME-001`～`002` | Payment recordを統合しない。 |
 | ToDo Detail / Image | `API-TODO-003`～`006`、`API-IMG-001` | Image ErrorでもSaved ToDoを保持する。 |
@@ -326,3 +352,4 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 0.1 | 2026/10/30 | API contractの初版Draft。 |
 | 0.2 | 2026/10/30 | Gemini Backend adapter、Quota、Privacy、Retry、ToDo/Image分離および主要API仕様を整理。 |
 | 0.3 | 2026/10/30 | MVP modelを`gemini-3.8-flash`に決定し、Structured Outputs利用をAPI ruleへ追加。 |
+| 0.4 | 2026/10/30 | Round 1 B1: `queued`開始、Resultの`due_at`、全文翻訳APIと言語CodeをAI Contractへ同期。 |

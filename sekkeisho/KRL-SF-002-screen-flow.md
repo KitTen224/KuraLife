@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -177,7 +177,9 @@ graph LR
 | 2 | Systemがページ順を維持してAIへ送る。 | Processing |
 | 3 | 結果を表示する。 | 分類、重要度、説明、抽出値 |
 | 4 | Userが結果を確認する。 | Candidate選択へ |
-| 5 | 必要なら全文翻訳を開く。 | `MOD-AI-001` |
+| 5 | 必要なら全文翻訳を開く。Sessionの`result`と有効期限を確認し、`API-DOC-005`で翻訳を要求する。 | `MOD-AI-001` Loading → Result / Error |
+
+`API-DOC-001`の`queued`と処理中の`analyzing`は、どちらも`SCR-AI-001`のLoadingとして表示する。`API-DOC-002`が`result`を返した後だけCandidate確認と全文翻訳を有効にする。`error`時は既存の解析Retry規則を使い、翻訳だけのErrorはSession Statusを変更しない。
 
 ### 7.2 不明値
 
@@ -187,7 +189,7 @@ graph LR
 | 期限 | `期限: 未確認` | Deadline notificationを作らない。 |
 | 金額 | `金額: 未確認` | 金額を推測しない。 |
 | 重要度 | `重要度: 未判定` | ToDo Modalで修正できる。 |
-| Full translation | Translation Error | Short explanationは残す。 |
+| Full translation | Translation Error | Short explanationとCandidateは残す。Session有効・QuotaありならModal内Retry、期限切れ/Quota不足ならClose。 |
 | AI/JSON/Provider/Timeout | Error + Retry | ToDoを作成しない。 |
 
 ### 7.3 AI Retry
@@ -365,3 +367,4 @@ graph LR
 | 0.1 | 2026/10/30 | 詳細なFlow、Error branch、Mermaid図および画面遷移マトリクスの初版。 |
 | 0.2 | 2026/10/30 | Reviewで確認した保存前Confirm、AI Retry/Privacy、Notification、PaymentおよびCandidate継続処理を反映。 |
 | 0.3 | 2026/10/30 | 開発メンバー向けに重複説明とレビュー用情報を整理し、短い実装参照形式に変更。 |
+| 0.4 | 2026/10/30 | Round 1 B1: 全文翻訳のOn-demand RequestとError復帰を明記。 |

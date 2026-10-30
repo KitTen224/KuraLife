@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -91,17 +91,18 @@ Master tableにすることで、新しいCategory/Importanceを追加してもT
 
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
-| `analysis_sessions` | `id uuid`, `user_id`, `status`, `explanation_language`, `retry_count`, `page_count`, `last_error_code`, `expires_at`, timestamps | FK User CASCADE。Statusは`analyzing/result/error/cancelled/expired`。実行中SessionはUserごとに1件。 |
+| `analysis_sessions` | `id uuid`, `user_id`, `status`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at`, timestamps | FK User CASCADE。Statusは`queued/analyzing/result/error/cancelled/expired`。`translation_object_key`はUserが翻訳を要求した後だけ使うPrivate Transient Object参照。 |
 | `analysis_pages` | `id uuid`, `analysis_session_id`, `page_no`, `temporary_object_key`, `quality_status`, `expires_at`, `created_at` | FK Session CASCADE、UNIQUE `session_id + page_no`、pageは1-10。 |
-| `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `currency_code`, `source_page_no`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。 |
+| `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `source_page_no`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。 |
 
 Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。
+`explanation_language`は`ja_simple/vi/my/ne/id/km`だけを許可する。原文言語`ja`とは別である。翻訳Objectは暗号化Private領域に置き、Session期限またはPurge時に削除する。Candidateの`due_at`はProviderの`due_date`をValidationした日付値（`YYYY-MM-DD`またはNULL）であり、時刻を補完しない。
 
 ### 4.4 ToDo・Payment・Image
 
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
-| `todos` | `id uuid`, `user_id`, `title varchar(200)`, `action text`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from`, `deleted_at`, timestamps | FK User/Category/Importance。Statusは`open/completed/deleted`。Amountは0以上。 |
+| `todos` | `id uuid`, `user_id`, `title varchar(200)`, `action text`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from`, `deleted_at`, timestamps | FK User/Category/Importance。Statusは`open/completed/deleted`。Amountは0以上。 |
 | `payment_records` | `id uuid`, `user_id`, `todo_id`, `record_title`, `category_code`, `billing_month date`, `issued_at`, `due_at`, `paid_at`, `payment_state`, `amount_minor`, `currency_code`, timestamps | FK User CASCADE、ToDo SET NULL。Stateは`unpaid/paid_by_user/unconfirmed`。月・種類のUniqueは禁止。 |
 | `invoice_images` | `id uuid`, `user_id`, `todo_id`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, `uploaded_at`, `deleted_at`, timestamps | FK User/ToDo。Storage key UNIQUE。Statusは`pending/saved/failed/deleted`。 |
 | `todo_events` | `id uuid`, `todo_id`, `user_id`, `event_type`, `event_at`, `metadata jsonb`, `created_at` | FK User/ToDo。Append-only。 |
@@ -134,7 +135,7 @@ users
 | 対象 | 必須Constraint / Index | 目的 |
 |---|---|---|
 | `users` | UNIQUE `email_normalized` | Account重複防止 |
-| `analysis_sessions` | Partial unique active session/User、Index `expires_at` | 二重AIとPurgeを防止 |
+| `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `expires_at` | 二重AI、入力不整合とPurge漏れを防止 |
 | `analysis_pages` | UNIQUE `analysis_session_id + page_no` | Page順を保持 |
 | `analysis_candidates` | UNIQUE `analysis_session_id + candidate_key` | Candidate重複防止 |
 | `todos` | `(user_id, status_code, due_at)` | List/Dashboard検索 |
@@ -208,3 +209,4 @@ users
 |---|---|---|
 | 0.1 | 2026/10/30 | PostgreSQL physical table、constraint、index、seed、migrationを整理。 |
 | 0.2 | 2026/10/30 | ToDo/Payment/Image、Transient AI、Quota、Delete policyを実装用に簡略化。 |
+| 0.3 | 2026/10/30 | Round 1 B1: Queue Status、翻訳Transient Object、説明言語Codeと`due_at` Mappingを同期。 |

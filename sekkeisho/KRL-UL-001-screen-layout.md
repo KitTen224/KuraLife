@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -285,7 +285,7 @@ status: Draft - implementation reference
 
 ### 4.10 画面レイアウト（画面名：全文翻訳、画面ID：MOD-AI-001）
 
-**内容:** Full-height sheet、Close、原文、翻訳文、Scroll、Retry。
+**内容:** Full-height sheet、Close、原文、翻訳文、Scroll、Retry。Modalを開いた時に`API-DOC-005`へ翻訳を要求する。
 
 #### 項目説明
 
@@ -293,14 +293,14 @@ status: Draft - implementation reference
 |---|---|---|:---:|
 | `translationHeader` | Text | 全文翻訳 | — |
 | `translationCloseButton` | IconButton | `SCR-AI-001`へ戻る | — |
-| `originalText` | Text | 原文 | — |
-| `translatedText` | Text | 翻訳文、Long text scroll | — |
-| `translationState` | Loading | Loading / Error / Result | — |
-| `translationRetryButton` | Button | Translation Retry | — |
+| `originalText` | Text | Responseの`original_text`。Page区切りを保持 | — |
+| `translatedText` | Text | Responseの`full_translation`。Long text scroll | — |
+| `translationState` | Loading | Loading / Error / Result。Session expiredとQuota不足を区別 | — |
+| `translationRetryButton` | Button | `TRANSLATION_UNAVAILABLE`時だけ同じSessionで明示Retry | — |
 
 **機能説明:** AI resultの全文翻訳を読み、Close後に元のAI resultへ戻る。
 
-**処理内容:** Open → Translation loading → Result表示。Long textはBodyだけScrollする。Translation Error時は短い説明を残し、RetryまたはCloseを表示する。
+**処理内容:** Open → `API-DOC-005` → Translation loading → `original_text`と`full_translation`を表示。成功後の再表示はSession内のTransient結果を使う。Long textはBodyだけScrollする。Translation Error時は`SCR-AI-001`の短い説明とCandidateを残し、RetryまたはCloseを表示する。期限切れ・Quota不足ではProviderへ再送せず、理由とCloseを表示する。翻訳をToDoへ自動保存しない。
 
 **State:** Loading、Long text scroll、Translation error、Retry。
 
@@ -382,3 +382,4 @@ status: Draft - implementation reference
 |---|---|---|
 | 0.1 | 2026/10/30 | 基本設計書(Android)の構成に合わせた詳細版。 |
 | 0.2 | 2026/10/30 | 実装用に説明、TBDおよび処理内容を整理し、主要なLayout情報に絞った。 |
+| 0.3 | 2026/10/30 | Round 1 B1: 全文翻訳Modalのデータ取得、Retry、期限切れ表示をAPI Contractと同期。 |

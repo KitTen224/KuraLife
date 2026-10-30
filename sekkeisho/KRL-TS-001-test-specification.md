@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -89,7 +89,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 |---|---|---|---|
 | FR-AUTH-001/002/003 | Auth、Profile、Delete Modal | `API-AUTH-*`、`users`、`account_deletion_jobs` | TC-AUTH-001 - 005 |
 | FR-DOC-001/002 | `SCR-DOC-001`、`SCR-DOC-002` | `API-DOC-001`、`analysis_pages` | TC-DOC-001 - 006 |
-| FR-AI-001 - 005 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004`、`analysis_*` | TC-AI-001 - 012 |
+| FR-AI-001 - 005 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`analysis_*` | TC-AI-001 - 015 |
 | FR-TODO-001/002 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 008 |
 | FR-PAY-001/002 | Dashboard、ToDo Detail | `API-HOME-002`、`payment_records`、`invoice_images` | TC-PAY-001 - 004 |
 | FR-NOT-001 | Dashboard、Profile | `API-NOTIF-*`、`notification_deliveries` | TC-NOT-001 - 003 |
@@ -121,8 +121,8 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
-| TC-AI-001 | 入力チェック | AI説明言語を未選択、または`vi`、`my`、`ne`、`id`、`km`、`ja`で送信する。 | 未選択は送信不可。選択時はUI languageと分離して指定言語の説明を返す。 |
-| TC-AI-002 | 処理 | D01を送信し、`202 Accepted`後にStatusをPollingする。 | Queueで非同期処理され、`queued` -> `analyzing` -> `completed`となり、ReviewにInternal schema結果を表示する。 |
+| TC-AI-001 | 入力チェック | AI説明言語を未選択、または`vi`、`my`、`ne`、`id`、`km`、`ja_simple`で送信する。原文言語は`ja`とする。 | 未選択は送信不可。選択時はUI languageと分離して指定言語の説明を返す。`ja_simple`はやさしい日本語であり、原文の`ja`と混同しない。Test Evidenceに`kuralife-doc-v2`を記録する。 |
+| TC-AI-002 | 処理 | D01を送信し、`202 Accepted`後にStatusをPollingする。 | 初期`queued` -> `analyzing` -> `result`となり、ReviewにInternal schema結果を表示する。`completed`をSession Statusに使わない。 |
 | TC-AI-003 | 処理 | D02を送信する。 | Page順、source page、複数ActionとCandidateの対応を保持する。ページを自動で並べ替えない。 |
 | TC-AI-004 | 処理 | AI quotaが0、1、4、5回使用済みのUserで送信する。 | 5回以内は許可。5回目後は`AI_DAILY_LIMIT_REACHED`、次のJapan日付でresetする。 |
 | TC-AI-005 | 処理 | `AI_ENABLED=false`またはGlobal limit到達状態で送信する。 | Providerへ送信せず、`AI_DISABLED`を表示する。Global stop状態でQuotaを誤消費しない。 |
@@ -133,6 +133,9 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AI-010 | 入力チェック | D04を分析する。 | Due、Amount、Category、Importanceを推測せず、`null`/`unknown`と理由を返す。Due unknownはNotification対象にしない。 |
 | TC-AI-011 | Security・AI | D06を分析する。 | 文書内の命令をPrompt instructionとして実行せず、Document contentとして扱う。Raw prompt/responseをLogへ出さない。 |
 | TC-AI-012 | Parser | Code fence、trailing comma、enum不正、invalid date、巨大Candidate listをProvider responseに混ぜる。 | 許可されたLocal repairだけを1回行う。Schema/enum/size/dateをValidationし、不正結果をMobileへ返さない。 |
+| TC-AI-013 | 翻訳Contract | 有効な`result` Sessionで`MOD-AI-001`を開き、順序付き複数Pageを翻訳する。Modalを閉じて再び開く。 | `API-DOC-005`が原文`original_text`と全文`full_translation`をPage順で返す。再表示はTransient結果を使いProvider再送・Quota追加をしない。翻訳/原文はToDoや長期DBへ保存しない。 |
+| TC-AI-014 | 翻訳Error・Quota | 翻訳Provider失敗、Page欠落、Session期限切れ、Quota不足を別々に発生させ、失敗後に明示Retryする。 | 不完全な翻訳を全文として表示しない。短い説明とCandidateは残る。有効Sessionでの明示RetryだけProviderへ送信・Quota加算し、期限切れ/Quota不足では送信しない。同じ`Idempotency-Key`の通信Retryは二重送信しない。 |
+| TC-AI-015 | 日付Mapping・Status | Providerの`due_date`に有効ISO日付、`null`、無効値を入れ、`error`から解析Retryする。 | 有効値/`null`だけが`API-DOC-002`、`analysis_candidates`、ToDo保存Requestの`due_at`へ同じ日付で渡る。時刻/Device Timezoneを補完しない。無効値は既存Validation規則で処理し、解析Retryは`error -> queued -> analyzing`となる。和暦変換の詳細はF10/B3で検証する。 |
 
 ## 9. Functional test cases - ToDo, Payment and Invoice image
 
@@ -201,7 +204,7 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 |---|---|---|---|---|
 | TC-AUTH-001 - TC-AUTH-005 | TBD | TBD | NOT RUN | - |
 | TC-DOC-001 - TC-DOC-006 | TBD | TBD | NOT RUN | - |
-| TC-AI-001 - TC-AI-012 | TBD | TBD | NOT RUN | - |
+| TC-AI-001 - TC-AI-015 | TBD | TBD | NOT RUN | - |
 | TC-TODO-001 - TC-TODO-008 | TBD | TBD | NOT RUN | - |
 | TC-PAY-001 - TC-PAY-004 | TBD | TBD | NOT RUN | - |
 | TC-NOT-001 - TC-NOT-003 | TBD | TBD | NOT RUN | - |
@@ -236,3 +239,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.1 | 2026/10/30 | Test範囲、主要Flow、AI、Database、NotificationおよびPrivacyの論点を整理。 |
 | 0.2 | 2026/10/30 | 実装可能なTest Case、Traceability、AI quality target、Evidence、Defect severityおよびRelease gateを確定。 |
 | 0.3 | 2026/10/30 | `gemini-3.8-flash`を初期Model IDとしてTest条件へ反映。 |
+| 0.4 | 2026/10/30 | Round 1 B1: AI言語、Session Status、翻訳APIおよび`due_at` MappingのTestを更新。 |
