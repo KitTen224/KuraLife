@@ -438,4 +438,11 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED B5/F03` (người dùng duyệt bổ sung trong chat): Cả hai mốc 3 ngày và 1 ngày được giữ cố định trong MVP. Profile chỉ bật/tắt notification toàn app; không có công tắc riêng cho từng mốc. Ý tưởng người dùng tùy chỉnh thời điểm trong 企画書 §6.7 để giai đoạn sau, không tự thêm chức năng vào MVP.
 - `DESIGN DECISION B5`: `scheduled_at` lưu UTC tương ứng 09:00 JST; phản hồi FCM chỉ xác nhận provider đã nhận, không chứng minh thiết bị đã hiển thị. Retry chỉ cho lỗi bị từ chối rõ ràng và tạm thời; kết quả timeout không rõ thành công hay chưa không tự gửi lại để tránh bản trùng. Không gửi bù sau ngày nhắc.
 
+### 2026-10-30 - Remediation Batch B6
+
+- `CONFIRMED B6/D5` (người dùng duyệt trong chat): MVP dùng một EC2 chạy Laravel API, queue worker và scheduler; PostgreSQL và private Storage nằm tại Supabase. TLS kết thúc tại reverse proxy trên EC2; EC2 lấy secret qua AWS Systems Manager Parameter Store hoặc Secrets Manager. Đây là topology, chưa phải chốt loại instance, OS/PHP, queue driver, service quản lý secret cụ thể hay backup/restore.
+- `DESIGN DECISION B6/NEW-04`: `analysis_sessions.expires_at` cố định ở thời điểm tạo + 5 phút. Server chặn truy cập/ghi dữ liệu transient khi hết hạn và chạy `JOB-ANL-PURGE-001` dù app bị kill; xóa object qua Storage API trước khi xóa metadata tham chiếu. Nếu Storage lỗi, giữ metadata tối thiểu để thử lại và cảnh báo. Mục tiêu xóa vật lý trong 5 phút cần kiểm thử thực tế; không tuyên bố đạt trong trường hợp hạ tầng lỗi.
+- `TBD B6/F07`: EC2 instance/AMI/OS/PHP, reverse proxy và cấp chứng chỉ, queue/cache driver, process manager, Network/Security Group chi tiết, chọn SSM hay Secrets Manager, rotation, monitoring, backup/restore/RPO/RTO, rollback và CloudFormation parameters. Ghi cụ thể trong `KRL-INF-001` trước khi tạo template.
+- `CONFIRMED B6/F07` (người dùng bổ sung trong chat): Dự kiến triển khai ở một AWS Region thuộc Hoa Kỳ. Mã Region cụ thể chưa được chọn. Domain dùng thử thời gian đầu sẽ được tìm sau; tên miền, quyền quản lý DNS và phương thức cấp/gia hạn chứng chỉ TLS vẫn `TBD`.
+
 Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.

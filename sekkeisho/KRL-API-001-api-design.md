@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.7
+version: 0.8
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.7 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -204,7 +204,7 @@ Responseの各行は`payment_record_id`、`todo_id`（`null`可）、`record_tit
 | `payment` | `billing_month`、`issued_at`、`payment_state`。 |
 | `invoice_image_requested` | UserがInvoice image保存を選択した場合だけ`true`。 |
 
-Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。
+Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Session/CandidateのOwner、Terminal状態、`expires_at`を同じDB Transactionで排他確認し、Purgeが先に確定したCandidateは保存しない。先にCommitされたToDoだけをDurableとして保持する。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。
 
 #### API-TODO-002 - 006
 
@@ -241,11 +241,17 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 
 #### API-DOC-002 / 003 / 004
 
-- `GET /api/v1/analysis-sessions/{id}`：`queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`を返す。`queued`と`analyzing`はPolling継続、`result`だけReview可能。`completed`はSession Statusとして使わない。
+- `GET /api/v1/analysis-sessions/{id}`：期限内は`queued`、`analyzing`、`result`、`error`を返す。`queued`と`analyzing`はPolling継続、`result`だけReview可能。OwnerのTerminal行または`expires_at <= Server now`ならDB行が残っていても`410 ANALYSIS_EXPIRED`、Purge済みまたは他Owner/不明IDなら`404 RESOURCE_NOT_FOUND`とし、いずれもTransient本文を返さない。`completed`はSession Statusとして使わない。
 - `POST /api/v1/analysis-sessions/{id}/retry`：同じBatchで1回だけRetryする。RetryもQuotaを1回消費する。
 - AI解析Retryが許可された場合、`error -> queued -> analyzing`と遷移する。Active Sessionは`queued`と`analyzing`の両方を含む。
 - 2回目のAI Errorでは`AI_REVIEW_REQUIRED`を返し、画像をTransientとして保持してReviewまたはCancelへ戻す。3回目のRetryは不可。
-- `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Reviewの「確認を終える」、Logout、Session expiredまたはTimeout時にCandidate、AI result、未保存画像を削除する。保存済みToDoは削除しない。現在のSessionでSave成功したToDoの件数に応じた遷移先はMobileが`KRL-SF-002` §8.2に従い決める。
+- `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Reviewの「確認を終える」、Logout、Session expiredまたはTimeout時にOwner Sessionを即時Terminal化し、Candidate/AI resultへのアクセスを止める。Terminal状態のCommitが成功したら`202 Accepted`でPurge受付を返す。Queue投入失敗でもServerの期限走査が拾う。Storage Objectの削除確認後にSession/Page metadataをHard Deleteする。Storage障害時に成功済みToDoを削除せず、Backendが後で再試行する。現在のSessionでSave成功したToDoの件数に応じた遷移先はMobileが`KRL-SF-002` §8.2に従い決める。
+
+#### JOB-ANL-PURGE-001 - Server-side transient cleanup
+
+- `expires_at`はSession作成時から5分で固定する。Serverの期限JobはMobileのLogout/Background/App Killイベントに依存せず、期限到来またはTerminalのSessionを走査する。APIのRead/Save/TranslationとQueue jobのProvider送信直前・Result保存直前もServer時刻で期限を確認する。期限切れ後のProvider Resultは保存せず、APIはOwnerのTerminal行が残る間`410 ANALYSIS_EXPIRED`を返す。
+- 対象をTerminalにして未保存Candidate/Resultを使えなくし、`analysis_pages.temporary_object_key`と`analysis_sessions.translation_object_key`をPrivate Storage APIで削除する。存在しないObjectは再実行時の完了とし、Object削除確認後にPage/Session metadataをHard Deleteする。DB metadataだけを先に消してObject Keyを失わない。
+- Storage/Queue障害ではTerminal metadataとObject Keyを再試行用に保持し、期限Jobの次回走査で再試行する。処理遅延と失敗はPIIなしのError code/Session IDで監視する。User/APIからは期限後に再取得できない。5分以内の物理削除は障害時に保証できないため、実測と運用AlertをRelease gateにする。Account削除JobもObject削除確認前に参照を失わない。
 
 `API-DOC-002`の`result`は検証済みの`document_summary`、`document_language: ja`、`category`、`importance`、`candidates[]`および`warnings[]`を返す。Candidateの`due_at`は`YYYY-MM-DD`または`null`である。Provider schemaの`due_date`をBackendでValidation後に`due_at`へ写し、時刻/端末Timezoneを推測して付けない。`POST /todos`にもUserが確認・編集した`due_at`を渡す。全文翻訳の本文はこのResponseに含めない。
 
@@ -358,7 +364,7 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 - School testでもBackend経由、5回/day/User、usage aggregateのみのLogとする。
 - Public release前に、Geminiの現行Quota、Data-use、Retention、費用および契約条件を確認する。Free Tierを本番で個人情報処理する根拠にはしない。
 - Gemini Usage logは日付、User reference、model、page数、status、duration等だけを30日保持し、画像、Raw promptおよびPIIを保存しない。
-- Transient imageとAI resultはCancel、Logout、Session expired、Background 5分超過またはExpired時に削除する。
+- Transient imageとAI resultはCancel、Logout、Session expired、Background 5分超過またはExpired時にアクセス停止し、`JOB-ANL-PURGE-001`でObjectとmetadataを削除する。Mobileが停止してもServer期限Jobが実行する。
 - Account削除時は関連ToDoとInvoice imageも削除し、Public URLを作成しない。
 
 ## 9. Traceability
@@ -379,7 +385,7 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 | No. | 確認内容 | 確認先 |
 |---:|---|---|
 | 1 | Gemini model ID、現行Free Tier quota、Data-use、Retention | `KRL-AI-001` / Provider確認 |
-| 2 | Logical entity、Quota counter、Queue、Purge jobの物理設計 | `KRL-DATA-001` / `KRL-TD-001` |
+| 2 | Logical entity、Quota counter、Queue、Purge jobの物理設計 | `KRL-DATA-001` / `KRL-TD-001` / `KRL-INF-001`。Queue driverと運用Parameterは`TBD`。 |
 | 3 | Geminiの品質、Latency、Usage量およびTest document | `KRL-TS-001` |
 | 4 | FCM/APNs CredentialのProvisioning・Rotation、Native SDK適合性、Pushの運用上限 | Architecture / Operation。Provider/09:00/RetryはB5で決定済み。 |
 
@@ -407,3 +413,4 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F10/F12/NEW-01: 7 Category、令和日付、Review終了、任意`display_name`を反映。 |
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別編集/削除、ToDo Soft Delete時Unlink、Image ID別5分View URLを定義。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: FCM Device登録、09:00 JSTのDispatch、3回以内Retry、Cancel/OverdueとDelivery状態を定義。 |
+| 0.8 | 2026/10/30 | Round 1 B6/NEW-04: 固定5分期限のServer判定、`JOB-ANL-PURGE-001`、Storage障害時の再試行を定義。 |

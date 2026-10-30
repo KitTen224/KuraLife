@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.7
+version: 0.8
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.7 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -89,7 +89,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 |---|---|---|---|
 | FR-AUTH-001/002/003・`KRL-FL-001` §5 | Auth、Profile、Delete Modal | `API-AUTH-*`、`users`、`account_deletion_jobs` | TC-AUTH-001 - 006 |
 | FR-DOC-001/002・`KRL-FL-001` §5 | `SCR-DOC-001`、`SCR-DOC-002` | `API-DOC-001`、`analysis_pages` | TC-DOC-001 - 006 |
-| FR-AI-001 - 005・`KRL-FL-001` §5 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`analysis_*` | TC-AI-001 - 018 |
+| FR-AI-001 - 005・`KRL-FL-001` §5 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`JOB-ANL-PURGE-001`、`analysis_*` | TC-AI-001 - 018、TC-SEC-005 |
 | FR-TODO-001/002・`KRL-FL-001` §5 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 010 |
 | FR-PAY-001/002・`KRL-FL-001` §5 | Dashboard、ToDo Detail | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002`、`payment_records`、`invoice_images` | TC-PAY-001 - 007、TC-SEC-003 |
 | FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile、ToDo Detail | `API-NOTIF-001～004`、`JOB-NOTIF-001/002`、`user_devices`、`notification_deliveries` | TC-NOT-001 - 007、TC-SEC-002 |
@@ -131,7 +131,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AI-006 | 処理 | 同じUserがActive analysis中に2件目を送信する。 | 2件目は`409 ANALYSIS_ALREADY_RUNNING`。二重Queue/二重Provider requestを作らない。 |
 | TC-AI-007 | エラー・Retry | Provider timeoutまたはNetwork errorを1回発生させる。 | `AI_PROVIDER_TIMEOUT`等を表示し、同じBatchでRetryを1回だけ提示する。送信済みRequestはQuotaに加算する。 |
 | TC-AI-008 | エラー・Retry | 2回連続でProvider errorを発生させる。 | Temporary image/sessionを保ち、Reviewへ戻れる。`retry_exhausted`として3回目Retryを表示しない。 |
-| TC-AI-009 | エラー・期限 | Session作成から5分以上経過、Cancel、Logout、App終了を実行する。 | Transient image、AI result、未保存Candidateを復元せず削除する。保存済みToDoは残す。 |
+| TC-AI-009 | エラー・期限 | Session作成から5分経過させ、Cancel、Logout、App Kill/Offlineを別々に実行する。期限直前/直後のPoll、Candidate Save、翻訳、Queue Result保存も試す。 | `expires_at`はRetry/翻訳で延びず、期限/Terminal後はTransient本文と保存を拒否する。Terminal行がある間は`410 ANALYSIS_EXPIRED`、Hard Delete後は`404 RESOURCE_NOT_FOUND`。Mobile通知なしでもServerが`JOB-ANL-PURGE-001`を起動する。期限後のProvider Resultは保存せず、先にCommit済みのToDoは残す。 |
 | TC-AI-010 | 入力チェック | D04を分析する。 | Due、Amount、Category、Importanceを推測せず、`null`/`unknown`と理由を返す。Due unknownはNotification対象にしない。 |
 | TC-AI-011 | Security・AI | D06を分析する。 | 文書内の命令をPrompt instructionとして実行せず、Document contentとして扱う。Raw prompt/responseをLogへ出さない。 |
 | TC-AI-012 | Parser | Code fence、trailing comma、enum不正、invalid date、巨大Candidate listをProvider responseに混ぜる。 | 許可されたLocal repairだけを1回行う。Schema/enum/size/dateをValidationし、不正結果をMobileへ返さない。 |
@@ -184,8 +184,8 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-SEC-001 | Security | A01のTokenでA02のToDo、Analysis、Image URLを取得・更新する。 | 401/403またはNot Found相当を返し、A02のデータを推測できない。 |
 | TC-SEC-002 | Security | Mobile bundle、通知関連API Response、Application/Queue/FCM Logを検索する。`API-IMG-002`とOwner向けToDo Responseは別に確認する。 | Gemini key、DB credential、FCM Service Account/Push token、Password、Auth Token、Raw prompt、Raw imageを露出しない。PIIをLogや非Owner Responseに出さない。Owner向けToDo Responseは必要なUser dataを返し、`API-IMG-002`だけは短命のsigned URLを返すが、そのURLをBundle・DB・Log・Analyticsには保存しない。 |
 | TC-SEC-003 | Security | A01/A02のInvoice imageを保存し、A01でA02のIDと自分のIDに`API-IMG-002`を要求する。Response header、List、DB、App/Server log、Analyticsを確認する。 | Private bucket、Owner確認、別Ownerは404。自分の保存済みImageだけ300秒URLを要求時に発行し、`Cache-Control: no-store`。Public permanent URLを作らず、URL/Storage keyをListや永続・Logに残さない。既発行URLの即時失効は保証しない。 |
-| TC-SEC-004 | Data | A01のAccount deletionをConfirmし、関連users/profile/todo/payment/image/session/usageを確認する。 | User所有データをDeletion Jobで削除し、SessionをRevokeする。Backup retentionは設計値以内である。 |
-| TC-SEC-005 | Data | `analysis_sessions`、`analysis_pages`、`analysis_candidates`の期限切れデータをPurgeする。 | Transient dataだけがhard deleteされ、Saved ToDo/Paymentは削除されない。 |
+| TC-SEC-004 | Data | A01のAccount deletionをConfirmし、関連users/profile/todo/payment/image/session/usageとTransient Storage Objectを確認する。Storage削除失敗も発生させる。 | User所有データとObjectをDeletion Jobで削除し、SessionをRevokeする。Object削除確認前に参照Keyを失わず、失敗はRetry/運用Alertへ移す。Backup retentionは設計値以内である。 |
+| TC-SEC-005 | Data | 期限到来SessionとCancel済みSessionに対してServer Purgeを実行・再実行する。Private Storage削除の成功/既に不在/失敗、Worker停止、並列Purge、Candidate Saveとの競合を試す。 | ObjectはStorage APIで削除確認し、その後だけPage/Session metadataをHard Deleteする。失敗時はTerminal metadataからRetryでき、API経由の再取得はできない。Object孤立、Saved ToDo/Payment削除、PIIを含むLogがない。物理削除遅延は計測・Alertし、5分以内の消去を実測なしでPASSにしない。 |
 | TC-SEC-006 | Data・API | 同じRequestをIdempotency-Key付きで複数回送る。 | Candidate save、image upload、必要なDelete requestが二重実行されない。KeyのOwnerを越えて再利用できない。 |
 
 ## 12. AI evaluation and non-functional test cases
@@ -259,3 +259,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F09/F10/F12/NEW-01: 令和日付、7 Category、Review終了、任意表示名とFLのAC追跡Testを追加。 |
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment個別操作、Record/ToDo/Image lifecycle、5分URLのOwner・Expiry Testを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST、Device lifecycle、FCM Retry/Cancel/Overdue、実機受信Testを追加。 |
+| 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill、期限後のAPI/Job拒否、Storage削除失敗・再試行・保存済みToDo保護をTestへ追加。 |

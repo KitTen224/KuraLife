@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.6
+version: 0.7
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -91,11 +91,11 @@ Master tableにすることで、新しいCategory/Importanceを追加してもT
 
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
-| `analysis_sessions` | `id uuid`, `user_id`, `status`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at`, timestamps | FK User CASCADE。Statusは`queued/analyzing/result/error/cancelled/expired`。`translation_object_key`はUserが翻訳を要求した後だけ使うPrivate Transient Object参照。 |
+| `analysis_sessions` | `id uuid`, `user_id`, `status`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at timestamptz NOT NULL`, timestamps | FK User CASCADE。Statusは`queued/analyzing/result/error/cancelled/expired`。`expires_at`は作成時刻+5分で固定。`translation_object_key`は翻訳を要求した後だけ使うPrivate Transient Object参照。Terminal中はObject削除確認まで参照Keyを保持する。 |
 | `analysis_pages` | `id uuid`, `analysis_session_id`, `page_no`, `temporary_object_key`, `quality_status`, `expires_at`, `created_at` | FK Session CASCADE、UNIQUE `session_id + page_no`、pageは1-10。 |
 | `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `source_page_no`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。 |
 
-Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。
+Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。App Killでも`expires_at`を読むServer側`JOB-ANL-PURGE-001`が期限到来を検出する。Terminal化時にCandidate行/Result内容を破棄し、Private Storage APIによるObject削除確認後にPage/Session行をHard Deleteする。Storage失敗時はTerminalのSessionとObject Keyだけを再試行用に残し、保存済みToDoを削除しない。DB行の削除だけでStorage Object削除済みとはみなさない。
 `explanation_language`は`ja_simple/vi/my/ne/id/km`だけを許可する。原文言語`ja`とは別である。翻訳Objectは暗号化Private領域に置き、Session期限またはPurge時に削除する。Candidateの`due_at`はProviderの`due_date`をValidationした日付値（`YYYY-MM-DD`またはNULL）であり、時刻を補完しない。
 
 ### 4.4 ToDo・Payment・Image
@@ -137,7 +137,7 @@ users
 |---|---|---|
 | `users` | UNIQUE `email_normalized` | Account重複防止 |
 | `user_profiles` | `display_name IS NULL OR btrim(display_name) <> ''` | 任意Nameの空白だけを保存せず、APIで空欄をNULLに統一 |
-| `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `expires_at` | 二重AI、入力不整合とPurge漏れを防止 |
+| `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `(expires_at, status)` | 二重AI、入力不整合とServer側期限Purge漏れを防止。期限後のAPI/JobはDB行の残存に関係なく拒否する |
 | `analysis_pages` | UNIQUE `analysis_session_id + page_no` | Page順を保持 |
 | `analysis_candidates` | UNIQUE `analysis_session_id + candidate_key` | Candidate重複防止 |
 | `todos` | `(user_id, status_code, due_at)` | List/Dashboard検索 |
@@ -154,7 +154,7 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 
 | Data | Normal operation | Expiry / Account deletion |
 |---|---|---|
-| Analysis session/page/candidate | Cancel時にPurge | Expiry、Logout、Session expired、Background 5分でHard delete |
+| Analysis session/page/candidate | Cancel時は即時アクセス停止、Server Purgeを起動 | 作成から5分の固定期限、Logout、Account削除でもServer Purge。Object削除失敗時はTerminal metadataで再試行し、成功後Hard delete。Saved ToDoは保持 |
 | ToDo | `open` → `completed` / `deleted` | Account deletionで関連データをCascade |
 | Payment record | ToDo通常削除後も`todo_id=NULL`で保持。Userが一件を削除する時だけその行をHard Delete | Account deletionで削除 |
 | Invoice image | Private Storage、Error時Retry。View URLは開く時にOwner確認後TTL 5分で発行し、DB/Logには保存しない | ToDo/User削除時にObjectとmetadataを削除。Record単独削除ではImageを残す |
@@ -196,7 +196,7 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 | No. | 内容 | 確認先 |
 |---:|---|---|
 | 1 | Supabase RLS、Role、Laravel service credential | Architecture / Security |
-| 2 | Queue、Cache、Purge Scheduler、Backupの実装方式 | `KRL-ADR-001` |
+| 2 | Queue、Cache、Purge Scheduler、Backupの実装方式 | `KRL-INF-001`。TopologyはB6で定義、具体Parameterは`TBD`。 |
 | 3 | Backup restore、Cascade delete、QuotaのTest | `KRL-TS-001` |
 | 4 | FCM/APNs credential provisioning・rotationと実機疎通 | Operation / Device test。Provider、SDK、FCM Message IDの意味はB5で定義済み。 |
 
@@ -222,3 +222,4 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 | 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: Category seedを7 codeへ拡張し、`display_name`のNULL許可を明記。 |
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Record単独操作とSoft Delete時Unlink、ImageのRecord参照、5分View URLを定義。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: Device Token管理、Device別Delivery、FCM受理/Retry/CancelのConstraintを追加。 |
+| 0.7 | 2026/10/30 | Round 1 B6/NEW-04: 5分の固定Session期限、Server側Purge対象Index、Storage削除確認と失敗時の再試行を定義。 |

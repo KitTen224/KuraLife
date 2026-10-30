@@ -2,7 +2,7 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 0.5
+version: 0.6
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | AI連携設計書（Gemini API Contract） |
 | 文書コード | KRL-AI-001 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -98,7 +98,7 @@ graph TD
 | Provider timeout | Job is error. The sent request consumes one quota unit. |
 | First AI error | Show Retry. Retry consumes one additional quota unit. |
 | Second AI error | Keep the temporary image/session for Review recovery, mark `retry_exhausted`, and do not offer a third AI retry. |
-| Session older than 5 minutes | Mark `expired` and hard-delete transient pages/result. |
+| Session older than 5 minutes | Server rejects access at immutable `expires_at`; `JOB-ANL-PURGE-001` deletes private objects before dropping their reference rows. Storage failure is retried and monitored. |
 | User leaves before Save | Confirm `保存せずに戻りますか`; after confirmation, purge transient data. |
 | Quality NG or quota blocked before provider | Stop before provider; quota is not consumed. |
 
@@ -112,7 +112,7 @@ graph TD
 | `error` | 解析失敗。許可された1回のRetryで`queued`に戻る。 | `queued`、`cancelled`、`expired` |
 | `cancelled` / `expired` | Terminal。未保存データを復元しない。 | なし |
 
-`completed`はAnalysis SessionのStatusとして使用しない。保存済みToDoの`completed`とは別概念である。Active Sessionの一意制約は`queued`と`analyzing`に適用する。
+`cancelled`/`expired`はServer内部のTerminal状態であり、公開APIはTransient本文を返さず、OwnerのTerminal行が残る間は`410 ANALYSIS_EXPIRED`、Hard Delete後は`404 RESOURCE_NOT_FOUND`にする。`completed`はAnalysis SessionのStatusとして使用しない。保存済みToDoの`completed`とは別概念である。Active Sessionの一意制約は`queued`と`analyzing`に適用する。
 
 ## 5. Request contract
 
@@ -297,7 +297,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | Development | `AI_MODE=mock` or anonymized documents only. No real name, address, insurance number or real document photo. |
 | School test | Backend-only Gemini access, quota enabled, approved test documents, no raw PII in logs. |
 | Public release | Re-check current provider quota, data-use, retention, cost and contract before using real PII. |
-| Retention | Transient pages/result expire within 5 minutes. Usage aggregate is kept 30 days. No long-term raw document store. |
+| Retention | Session access expires at creation + 5 minutes and is not extended by retry/translation. Server purge starts at expiry even if the app was killed. Physical object deletion is verified and retried on failure; a strict 5-minute physical-deletion guarantee under outage remains unverified. Usage aggregate is kept 30 days. No long-term raw document store. |
 
 ## 9. Error code and UI mapping
 
@@ -310,7 +310,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | `AI_PROVIDER_TIMEOUT` | Provider exceeds 60 seconds. | Show Retry if retry count is 0. |
 | `AI_PROVIDER_BLOCKED` | Provider safety or policy block. | Show safe error; do not expose provider details. |
 | `AI_INVALID_JSON` | Provider result cannot pass parser. | Retry once; then keep image for Review recovery. |
-| `ANALYSIS_EXPIRED` | Session passed 5-minute TTL. | Delete transient data and ask user to upload again. |
+| `ANALYSIS_EXPIRED` | Session passed 5-minute TTL or was terminated. | Deny transient read/write, start or continue server purge, and ask user to upload again. |
 | `SAVE_REQUIRED` | User tried to leave before selecting/saving. | Confirm `保存せずに戻りますか`. |
 
 ## 10. Traceability and implementation checklist
@@ -356,3 +356,4 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | 0.3 | 2026/10/30 | `gemini-3.8-flash`をMVP modelとして選定し、Structured OutputsとProvider条件の扱いを反映。 |
 | 0.4 | 2026/10/30 | Round 1 B1: 翻訳専用Contract、言語Code、Session Status、日付MappingおよびScreen IDを同期。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F10: 行政文書への固定Promptを解除し、7 CategoryをOutput schema v2へ反映。令和日付の変換・照合・`null`処理を追加。Promptをv3へ更新。 |
+| 0.6 | 2026/10/30 | Round 1 B6/NEW-04: App Killに依存しない固定5分期限、Server Purge、Storage削除失敗時の再試行を同期。 |

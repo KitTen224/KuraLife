@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.6
+version: 0.7
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -101,9 +101,9 @@ User
 
 | Entity | 主な項目 | ルール |
 |---|---|---|
-| AnalysisSession | `analysis_session_id`, `user_id`, `status`, `explanation_language`, `retry_count`, `translation_result_ref`, `expires_at` | `queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`。Activeは`queued/analyzing`。翻訳RefはUserがModalを開いた後だけ作成し、Session期限で削除する。 |
+| AnalysisSession | `analysis_session_id`, `user_id`, `status`, `explanation_language`, `retry_count`, `translation_result_ref`, `expires_at` | `queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`。`expires_at`は作成時刻から5分で固定し、Retry/翻訳で延長しない。Activeは`queued/analyzing`。翻訳RefはUserがModalを開いた後だけ作成する。 |
 | AnalysisPage | `analysis_page_id`, `analysis_session_id`, `page_no`, `temporary_object_ref`, `quality_status` | 1-10 page、順序を維持。Public URLやDB BLOBを作らない。 |
-| AnalysisCandidate | `candidate_id`, `analysis_session_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `source_page_no`, `save_status`, `saved_todo_id` | `unselected`、`saved`、`discarded`。SaveされたCandidateだけToDoと関連する。 |
+| AnalysisCandidate | `candidate_id`, `analysis_session_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `source_page_no`, `save_status`, `saved_todo_id` | `unselected`、`saved`、`discarded`。Session期限または終了時にCandidate行を削除する。SaveされたToDoは独立して保持する。 |
 
 AIを表示しただけではDurable dataを作成しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。AI Errorが2回目になった場合はReviewのため画像を一時保持し、同一Batchの3回目Retryは許可しない。
 
@@ -177,6 +177,14 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 - QuotaはBackendで管理し、Quality `NG`やProvider送信前のErrorは回数に含めない。
 - Providerへ送信したRequestはSuccess/Errorを問わず1回と数え、Retryも1回と数える。
 
+#### Server-side transient purge（B6/NEW-04）
+
+- `expires_at = created_at + 5分`をSession作成時に固定する。すべてのRead、Candidate Save、翻訳、Queue開始・結果保存の直前にServer時刻で期限とTerminal状態を検査し、期限後のTransient参照/再生成を拒否する。開始済みProvider requestの外部処理を取り消せるとは扱わず、期限後の結果を保存しない。
+- Cancel、Review終了、Logout、Account削除要求ではServerでSessionを即時Terminalにし、未保存CandidateとResultをアクセス不能にする。MobileがKill/Offlineで通知できなくても、Serverの期限Jobが対象を拾う。Background 5分超過のLocal破棄は補助でありServer削除の前提にしない。
+- `JOB-ANL-PURGE-001`は期限到来SessionとTerminal Sessionを継続的に走査し、`analysis_pages.temporary_object_key`とSessionの翻訳Object参照を使ってPrivate Storage APIでObject削除を確認する。DBのStorage metadata行だけ先に消してObjectを孤立させない。Object不在は再実行時の完了として扱い、削除確認後にPage/Session metadataをHard Deleteする。Candidate/Resultの内容はTerminal化時に破棄し、Object削除失敗時もAPIから読めない。
+- Storage失敗・Worker停止時はObject keyを含む最小限のTerminal metadataを残し、Server Jobが再試行・運用Alertする。LogにはSession ID、処理時刻、Error codeだけを残し、Object key、画像、翻訳文、PIIは出さない。期限からの物理削除遅延を監視し、5分以内の物理消去を未検証のまま保証しない。
+- PurgeとCandidate Saveは同じSessionを排他確認し、先にCommitされたSaveだけをDurable ToDoとして残す。Purgeの再実行やAccount削除は保存済みToDo/Paymentを通常Session Purgeの対象にしない。Account削除では全Transient Objectの削除確認前に参照metadataを失わない。
+
 ### 6.2 Account deletion
 
 1. UserがDelete ModalでConfirmする。
@@ -207,7 +215,7 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 |---:|---|---|
 | 1 | PostgreSQL type、PK/FK、NOT NULL、CHECK、Unique | `KRL-TD-001` |
 | 2 | Category/Importance/NotificationRuleのSeed | `KRL-TD-001` |
-| 3 | Queue、Cache、Purge Scheduler、Backup | `KRL-ADR-001` |
+| 3 | Queue、Cache、Purge Scheduler、Backup | `KRL-INF-001`。TopologyはB6で定義、具体Parameterは`TBD`。 |
 | 4 | Supabase role、RLS、Laravel service credential | Security / Architecture |
 | 5 | Cascade delete、Quota、RestoreのTest | `KRL-TS-001` |
 
@@ -232,3 +240,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: MVPの7 Category codeと日本語Label、`display_name`の任意性を確定。 |
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: PaymentRecordの独立Lifecycle、ToDo Soft Delete時のUnlink、Image行Linkと5分signed URLを定義。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: FCM Device、09:00 JSTのDelivery、Retry/Cancel/OverdueとProvider受理状態を定義。 |
+| 0.7 | 2026/10/30 | Round 1 B6/NEW-04: Client終了に依存しない期限判定、Storage Object先行削除、再試行と保存済みToDo保護を定義。 |

@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.7
+version: 0.8
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.7 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -203,7 +203,7 @@ AI error
 
 - 同じBatchの3回目Retryはしない。
 - Reviewへ戻り、ページを再撮影・削除・変更した場合は新しい解析としてRetry回数をリセットする。
-- Cancel、App終了、Session期限切れ、Background 5分超過で未保存画像とAI resultを削除する。
+- Cancel、App終了、Session期限切れ、Background 5分超過で未保存画像とAI resultを復元しない。MobileはLocal stateを破棄し、Serverは作成から固定5分の`expires_at`以降のRead/Saveを拒否する。App KillでClient通知がない場合も`JOB-ANL-PURGE-001`がPrivate ObjectとTransient metadataを削除する。Storage失敗時はServerで再試行する。
 - AI resultを表示しただけではToDoを保存しない。
 
 状態: `DESIGN DECISION v0.2`。
@@ -238,8 +238,8 @@ Candidateが0件でも解析結果の説明を表示し、Userが「確認を終
 | User action | 動作 |
 |---|---|
 | Cancel | `SCR-AI-001`に残る。 |
-| Confirm | `API-DOC-004`で未保存Candidate、AI result、未保存画像を削除する。保存済みToDoは残す。保存済みToDoがある場合は、その旨を確認文に補足する。Backによる終了もSave成功数0件ならHome、1件以上ならToDo listへ進む。削除Errorは成功と表示せず、Retryを案内する。 |
-| Appを閉じる | 次回起動時にTransient dataを復元しない。 |
+| Confirm | `API-DOC-004`の`202 Accepted`でSessionを即時利用不可にし、Server Purgeを受け付ける。未保存Candidate、AI result、未保存画像ObjectはServerが削除確認まで処理し、保存済みToDoは残す。保存済みToDoがある場合は、その旨を確認文に補足する。Backによる終了もSave成功数0件ならHome、1件以上ならToDo listへ進む。API受付Errorは成功と表示せず、Retryを案内する。 |
+| Appを閉じる | 次回起動時にTransient dataを復元しない。Serverは期限で自律的にPurgeし、AppからのDelete Request到達に依存しない。 |
 
 ## 9. FLOW-TODO-002 - ToDo・Payment管理
 
@@ -363,7 +363,7 @@ graph LR
 
 | 項目 | 決定先 |
 |---|---|
-| Background 5分後のTransient image purge | React Native Lifecycle設計 |
+| Background 5分後のLocal state破棄 | React Native Lifecycle設計。Server側の期限Purgeは`JOB-ANL-PURGE-001`で定義済み。 |
 | 画像変更時の再解析確認文言 | Basic Design / Layout |
 | Invoice image save Errorの再表示UI | Basic Design / API設計 |
 | FCM/APNsの実機受信・Token API Version | Native実装/Device test。Overdue PushなしはB5で決定済み。 |
@@ -392,3 +392,4 @@ graph LR
 | 0.5 | 2026/10/30 | Round 1 B3/F12: Candidate終了操作、0件/保存ありの遷移とSaved ToDo保護を確定。 |
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別操作、ToDo削除後の履歴、画像表示URLのOn-demand取得を追加。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST Push、Permission/App設定、期限変更時Cancel、過期のUI表示を同期。 |
+| 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill時にもServerが期限Purgeし、Local破棄と分離することを明記。 |

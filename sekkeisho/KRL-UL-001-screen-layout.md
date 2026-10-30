@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.6
+version: 0.7
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -221,7 +221,7 @@ status: Draft - implementation reference
 
 **State:** Analyzing、Partial/unknown、分類不明、未確認、Provider error、Retry、Candidate 0件、Candidate selection。
 
-**Privacy:** AI Error 2回目は画像をMemoryに保持してReviewへ戻れる。Cancel、App終了、Session expiry、Background 5分超過で未保存データを削除する。
+**Privacy:** AI Error 2回目は期限内だけ画像をMemoryに保持してReviewへ戻れる。Cancel、App終了、Session expiry、Background 5分超過でLocalの未保存データを破棄する。App Kill時もServer側`JOB-ANL-PURGE-001`が固定5分の期限に従ってTransient Objectを削除し、期限後の再取得を許可しない。
 
 ### 4.7 画面レイアウト（画面名：ToDo確認・詳細、画面ID：MOD-TODO-001）
 
@@ -342,7 +342,7 @@ status: Draft - implementation reference
 | Session check | ValidはDashboard、InvalidはLogin。未保存Transient dataは復元しない。 |
 | Notification | 最初のToDo保存成功後にPermissionを要求する。拒否しても主要FlowをBlockしない。09:00 JSTの3日前/1日前だけを対象にし、期限超過は画面警告のみ。 |
 | AI Retry | 同じBatchは2回目のError後に3回目Retryをしない。Reviewへ戻って画像変更時は新しい解析とする。 |
-| Transient data | Cancel、App close、Session expiry、Background 5分超過で未保存画像とAI resultを削除する。 |
+| Transient data | Cancel、App close、Session expiry、Background 5分超過でLocal stateを破棄する。ServerはApp Killでも期限到来後にTransient dataをPurgeする。 |
 | Invoice image | Userが保存を選択した場合だけ保存する。保存ErrorのRetryはToDo Detailから行う。Dashboardは画像を開く時だけ5分URLを要求し、期限切れなら再取得する。 |
 
 ## 6. 画面遷移
@@ -397,3 +397,4 @@ status: Draft - implementation reference
 | 0.4 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Review終了Action、任意表示名の入力を同期。 |
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Dashboard内のPayment個別操作、未確認月、5分Image URL表示Stateを追加。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: Profileの09:00 JST表示、OS/App/Device状態とPush権限Errorを追加。 |
+| 0.7 | 2026/10/30 | Round 1 B6/NEW-04: Local state破棄とApp Kill時のServer期限Purgeを区別。 |
