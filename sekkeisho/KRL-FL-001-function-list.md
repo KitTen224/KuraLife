@@ -2,7 +2,7 @@
 document_id: KRL-FL-001
 document_name: 機能一覧
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft
 | プロジェクト名 | KuraLife |
 | 文書名 | 機能一覧 |
 | 文書コード | KRL-FL-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -68,7 +68,7 @@ status: Draft
 
 ## 5. 受入条件（FR別）
 
-以下の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。FRの`CONFIRMED`状態とAC文言の承認状態は別であり、この追加だけで各ACを`CONFIRMED`にしない。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
+Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で承認されたD7/D9から3件を追加し、合計86件とする。元の83件を一括して`CONFIRMED`にしない。追加3件も実装・Test結果を意味せず、B4の設計上の受入条件である。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
 
 | FR | AC ID範囲 | 主なTest ID |
 |---|---|---|
@@ -86,8 +86,8 @@ status: Draft
 | `FR-TODO-002` | `AC-TODO-002-01〜05` | `TC-TODO-007/010` |
 | `FR-NOT-001` | `AC-NOT-001-01〜07` | `TC-NOT-001/002/003`、B5 |
 | `FR-DASH-001` | `AC-DASH-001-01〜05` | `TC-DASH-001` |
-| `FR-PAY-001` | `AC-PAY-001-01〜04` | `TC-PAY-003/004`、`TC-SEC-003` |
-| `FR-PAY-002` | `AC-PAY-002-01〜07` | `TC-PAY-001/002`、B4 |
+| `FR-PAY-001` | `AC-PAY-001-01〜05` | `TC-PAY-003/004/007`、`TC-SEC-003` |
+| `FR-PAY-002` | `AC-PAY-002-01〜09` | `TC-PAY-001/002/005/006` |
 
 ### 5.1 認証
 
@@ -226,11 +226,12 @@ status: Draft
 **`FR-PAY-001` 請求書画像保存**
 
 - `AC-PAY-001-01`: Userが選択しない場合、請求書画像を保存しない。
-- `AC-PAY-001-02`: 保存した画像を対象ToDoへ関連付ける。Payment recordからの参照方法はB4で確定する。
+- `AC-PAY-001-02`: 保存した画像を対象ToDoへ関連付ける。Payment行に表示する場合は同じOwner/ToDoのRecord IDにも関連付ける。
 - `AC-PAY-001-03`: 画像保存Errorを示し、先に保存したToDoを失わない。
 - `AC-PAY-001-04`: Barcodeが必ず支払いに使えると保証しない。
+- `AC-PAY-001-05`（B4設計）: 保存済み画像を開く時だけOwner確認後に5分の表示URLを発行し、期限切れなら再取得する。ListにはURLやStorage keyを含めない。
 
-画像の関連先、Signed URLのTTLと再取得はB4で確定する。
+B4の実装参照は`KRL-DATA-001` §4.3、`KRL-API-001`の`API-IMG-001/002`、`KRL-TS-001`の`TC-PAY-007`/`TC-SEC-003`とする。5分URLの実機動作はTest実施まで`NOT RUN`。
 
 **`FR-PAY-002` 月別支払履歴**
 
@@ -241,8 +242,10 @@ status: Draft
 - `AC-PAY-002-05`: 銀行・支払先の確認済みと自動表示しない。
 - `AC-PAY-002-06`: Payment historyとToDoを関連付けてもToDo履歴を失わない。
 - `AC-PAY-002-07`: 同月・同Categoryに複数Payment recordを保持・表示できる。
+- `AC-PAY-002-08`（B4設計）: DashboardでRecord IDごとに編集・確認後の削除ができる。`todo_id=null`でも可能で、他のRecord、ToDoおよび通知を意図せず変更しない。
+- `AC-PAY-002-09`（B4設計）: ToDoを削除してもPayment recordを履歴に残し、ToDoとのLinkだけを外す。Recordを単独削除してもToDoとToDo所有の画像を残す。
 
-個別Payment recordの編集・削除はB4/F13で定義する。ここでは現在のAPIにない操作を完了済みと扱わない。
+B4の実装参照は`KRL-API-001`の`API-PAY-001/002`と`KRL-TS-001`の`TC-PAY-005/006`とする。設計を定義しただけで実装・Testを完了済みとは扱わない。
 
 ## 6. 改訂履歴
 
@@ -250,4 +253,5 @@ status: Draft
 |---|---|---|
 | 0.1 | 2026/10/28 | MVPの16機能を一覧化。 |
 | 0.2 | 2026/10/30 | Round 1 B3/F05/F09/F12/NEW-01: 7 Categoryを同期し、Draftの83 AC IDを日本語の受入条件案として整理。 |
+| 0.3 | 2026/10/30 | Round 1 B4/F11/F13: 承認済みD7/D9に対応する3 ACを追加し、Payment画像とRecord lifecycleを具体化。既存83 ACはPROPOSEDのまま。 |
 

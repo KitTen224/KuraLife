@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.5
+version: 0.6
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -283,6 +283,10 @@ graph LR
 - Payment stateは`unpaid`、`paid_by_user`、`unconfirmed`を区別する。
 - `paid_at`はUserが記録した日である。
 - Invoice imageの保存は任意。保存ErrorのRetryは`MOD-TODO-001`からだけ行う。
+- `API-HOME-002`は`payment_record_id`ごとの行を返す。対象月不明は「対象月未確認」に表示し、`todo_id=null`でも履歴から消さない。
+- Dashboard内の行で`API-PAY-001`を使って一件編集する。Payment編集はToDo期限・通知を自動更新しない。Record削除は対象を示してConfirmした後`API-PAY-002`で一件だけ行う。Cancelでは変更しない。
+- ToDoを削除した場合もPayment recordは残し、ToDoとのLinkだけを外す。ToDoに所有されるInvoice imageは既存の削除規則に従う。Recordだけの削除ではToDoとImageを残し、ImageのRecord Linkだけを外す。
+- 行に保存済み`invoice_image_id`がある時だけ「画像を表示」を出し、押した時に`API-IMG-002`から5分URLを取得してInline表示する。期限切れは再取得し、表示Errorと保存ErrorのRetryを混同しない。
 
 ## 10. FLOW-ACCOUNT-001 - Profile・Notification・削除
 
@@ -338,6 +342,9 @@ graph LR
 | `SCR-AI-001` | 確認を終える | Session内Saved ToDoが0件 | `SCR-HOME-001` | 未保存Candidateは確認後に破棄、ToDoを作成しない |
 | `MOD-TODO-001` | Retry image | Previous image Error | `MOD-TODO-001` | ImageだけRetry |
 | `SCR-HOME-001` | ToDo | Always | `SCR-TODO-001` | 保存済みToDoを読む |
+| `SCR-HOME-001` | Payment行Edit | Record Owner | 同ScreenのEdit state | `API-PAY-001`で一件更新。ToDo/通知は維持 |
+| `SCR-HOME-001` | Payment行Delete confirm | Record Owner | 同ScreenのConfirm/結果state | `API-PAY-002`で一件削除。Cancel時は変更なし |
+| `SCR-HOME-001` | 画像を表示 | 保存済みImage IDあり | 同ScreenのInline image state | `API-IMG-002`を開く時に呼ぶ。期限切れなら再取得 |
 | `SCR-TODO-001` | Row select | Row exists | `MOD-TODO-001` | ToDoを編集 |
 | `SCR-PROFILE-001` | Delete | Always | `MOD-AUTH-001` | Confirm前は変更なし |
 | `MOD-AUTH-001` | Confirm delete | Success | `SCR-AUTH-002` | Session無効化 |
@@ -373,3 +380,4 @@ graph LR
 | 0.3 | 2026/10/30 | 開発メンバー向けに重複説明とレビュー用情報を整理し、短い実装参照形式に変更。 |
 | 0.4 | 2026/10/30 | Round 1 B1: 全文翻訳のOn-demand RequestとError復帰を明記。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F12: Candidate終了操作、0件/保存ありの遷移とSaved ToDo保護を確定。 |
+| 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別操作、ToDo削除後の履歴、画像表示URLのOn-demand取得を追加。 |

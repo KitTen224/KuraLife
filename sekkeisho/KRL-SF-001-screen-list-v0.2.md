@@ -2,7 +2,7 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - v0.2 design baseline
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面一覧 |
 | 文書コード | KRL-SF-001 |
-| バージョン | 0.3 |
+| バージョン | 0.4 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -108,7 +108,7 @@ UI表示言語とAI説明言語は別の概念として扱う。
 |---|---|---|---|---|---|---|---|---|
 | `SCR-AUTH-001` | ユーザー登録 | Screen | アカウントを作成できるか | 登録フォーム、入力エラー、登録実行 | `FR-AUTH-001` | 認証入口 -> `SCR-AUTH-001` -> `SCR-HOME-001` | 入力エラー、重複、Loading、Error、Success | `CONFIRMED` |
 | `SCR-AUTH-002` | ログイン | Screen | 自分のデータに安全に入れるか | ログインフォーム、登録へのリンク、再試行 | `FR-AUTH-002` | 未ログイン起動 -> `SCR-AUTH-002` -> `SCR-HOME-001` | 認証エラー、Loading、Error、Session expired | `CONFIRMED` / `DESIGN DECISION v0.2` |
-| `SCR-HOME-001` | ダッシュボード | Screen | 今日、何を先に対応すべきか | 期限超過、近日期限、未完了ToDo、完了件数、月別支払履歴、書類読取ボタン | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-002` | Login後、主ナビゲーション、`SCR-DOC-001`、`SCR-TODO-001`、`SCR-PROFILE-001` | Loading、Empty、Overdue、Due soon、Completed、Payment empty/multiple、Error | `CONFIRMED` / `DESIGN DECISION v0.2` |
+| `SCR-HOME-001` | ダッシュボード | Screen | 今日、何を先に対応すべきか | 期限超過、近日期限、未完了ToDo、完了件数、月別支払履歴、Record個別編集・削除、請求書画像表示、書類読取ボタン | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-001`, `FR-PAY-002` | Login後、主ナビゲーション、`SCR-DOC-001`、`SCR-TODO-001`、`SCR-PROFILE-001` | Loading、Empty、Overdue、Due soon、Completed、Payment empty/multiple、Edit/Confirm、Image loading/expired/error | `CONFIRMED` / `DESIGN DECISION B4` |
 | `SCR-DOC-001` | 書類撮影 | Screen | 書類を読み取れる状態で撮れるか | カメラプレビュー、撮影、ページ追加、キャンセル | `FR-DOC-001` | Home -> `SCR-DOC-001` -> `SCR-DOC-002` | Permission、Permission denied、Camera error、Capturing、Page count | `CONFIRMED` |
 | `SCR-DOC-002` | 撮影画像確認・送信 | Screen | 送信前に、ページと説明言語を確認できるか | ページ一覧、並び替え、削除、再撮影、品質結果、AI説明言語、送信 | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004` | `SCR-DOC-001` -> `SCR-DOC-002` -> `SCR-AI-001`、戻る -> 撮影 | Empty、Quality OK、Quality warning、Quality NG、Language未選択、Sending、Retry | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-AI-001` | AI解析結果確認 | Screen（同一フロー内の拡張ページ） | この書類を理解し、何を保存するか判断できるか | 分類、重要度、説明、原文確認、全文翻訳入口、ToDo候補、保存、確認を終える | `FR-AI-001`〜`FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> `SCR-AI-001`; `MOD-AI-001`、`MOD-TODO-001` | Analyzing、Partial/unknown、分類不明、Provider error、Retry、Candidate 0件、Candidate selection | `CONFIRMED` / `DESIGN DECISION v0.2` |
@@ -141,18 +141,21 @@ UI表示言語とAI説明言語は別の概念として扱う。
 3. 3日以内に期限を迎えるToDo。期限の近さは`due_at`で計算する。
 4. その他の未完了ToDo。最大5件を表示し、残りは`SCR-TODO-001`へ遷移する。
 5. 完了済み件数。リストを大きくせず、完了履歴への入口として表示する。
-6. 月別支払履歴。月を切り替え、各Payment recordを個別行で表示する。
+6. 月別支払履歴。月と「対象月未確認」を切り替え、各Payment recordを個別行で表示する。
 
 期限超過がない場合は、近日期限の有無に応じた要約を表示する。ToDoが0件の場合も、画面の構造を消さず「書類を読み取る」主ボタンを残す。
 
 #### 支払履歴の表示
 
-- `billing_month`を月選択の基準にする。
+- `billing_month`を月選択の基準にし、不明なRecordは「対象月未確認」区分に表示する。月を推測しない。
 - 同じ月・同じ種類のPayment recordを1行にまとめない。
-- 各行に種類、対象月、金額、期限、支払状態を表示する。
-- 表示順は`due_at`の早い順、同じ場合は`issued_at`の新しい順とする。
+- 各行に種類、対象月、金額、期限、支払状態を表示し、展開時は発行日とUser記録の支払日も示す。
+- 表示順は`due_at`の早い順（未確認は末尾）、同じ場合は`issued_at`の新しい順（未確認は末尾）、さらにRecord ID順とする。
 - 状態は「未払い」「ユーザーが支払済みと記録」「未確認」を区別する。
 - 支払画像は保存済みの場合だけ、対象行内の「画像を表示」からInline展開する。
+- 行は`payment_record_id`で識別する。`todo_id = null`の行も履歴に残し、「ToDoなし」と示してRecord単位で編集・削除できる。Payment編集は紐付くToDo期限や通知を自動変更しない。
+- 編集はDashboard内の行を展開して行い、削除は対象Recordを示す確認後に一件だけ実行する。別のPayment Screenは作らない。
+- `invoice_image_id`がある行だけ「画像を表示」を出す。押した時に`API-IMG-002`で5分のURLを取得する。期限切れ・読込Errorは同じImage IDで再取得し、失敗時は画像なし/Errorを表示する。保存失敗のRetryは引き続き`MOD-TODO-001`からだけ行う。
 - バーコード画像をそのまま支払える、または銀行が確認したとは表示しない。
 
 ### 5.2 `SCR-DOC-001` 書類撮影
@@ -199,6 +202,7 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 - 編集できる項目は、存在する場合のToDo名、対応内容、期限、金額、重要度とする。
 - 不明値をユーザーに必須入力させない。
 - Paymentに関係する場合は、請求対象月、発行日、期限、ユーザーが支払済みと記録した日を別項目として扱う。
+- 保存済みToDoに複数のPayment recordがある場合、Payment編集は対象`payment_record_id`をUserに示して一件だけ行う。Recordを削除した後もToDoが有効なら、そのToDo所有の保存済み画像をDetailから表示できる。
 - 請求書画像保存はオプションで、初期状態はOFFとする。ONにした場合だけ保存処理を開始する。`DESIGN DECISION v0.2`
 - 保存失敗時も、保存済みToDoを未保存と誤表示しない。ToDo保存結果と画像保存結果を別に通知する。
 - ToDoの完了はユーザーの記録であり、銀行または支払先による確認ではない。
@@ -246,8 +250,8 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 | `STATE-TODO-001` | Candidate selection | `SCR-AI-001`、`MOD-TODO-001` | Candidateを個別に選択し、選択数を表示する。未選択は保存しない。 | Edit、Save | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `STATE-TODO-002` | Completed/overdue | Home、ToDo、ToDo Modal | 完了、近日期限、期限超過をラベルと日付で示す。 | Open、Undo、Edit | `CONFIRMED` |
 | `STATE-NOT-001` | Notification permission | Home、Profile | OS権限、アプリ設定、送信スケジュールを別々に表示する。 | Settings、Retry、Dismiss | `DESIGN DECISION v0.2` |
-| `STATE-PAY-001` | Payment empty/multiple | Homeの支払欄 | 月別に個別recordを表示し、同月・同種類でも統合しない。 | Month change、Expand | `CONFIRMED` / `DESIGN DECISION v0.2` |
-| `STATE-PAY-002` | Invoice image save | ToDo Modal、Homeの支払欄 | 保存OFF、保存中、保存済み、保存失敗を区別する。 | Save、Retry、View inline | `DESIGN DECISION v0.2` |
+| `STATE-PAY-001` | Payment empty/multiple | Homeの支払欄 | 月別・対象月未確認別に個別Recordを表示し、同月・同種類でも統合しない。ToDoなしのRecordも表示する。 | Month change、Expand、Edit、Delete confirm | `CONFIRMED` / `DESIGN DECISION B4` |
+| `STATE-PAY-002` | Invoice image save/view | ToDo Modal、Homeの支払欄 | 保存OFF/中/済み/失敗と表示URLのLoading/期限切れ/Errorを区別する。Dashboardは保存Retryを行わない。 | Save、ModalからRetry、行からView inline/URL再取得 | `DESIGN DECISION B4` |
 | `STATE-ACCOUNT-001` | Account deletion result | Profile、Delete Modal | 確認、成功、失敗、Session無効化を表示する。 | Login、Retry、Cancel | `DESIGN DECISION v0.2` |
 
 ## 7. 主要画面フロー
@@ -378,7 +382,7 @@ SCR-PROFILE-001
 | 4 | AI送信画像と一時結果の保持・破棄タイミング | `KRL-DATA-001`、AI設計 |
 | 5 | Account削除時の即時削除、保持、Backup | `KRL-DATA-001` |
 | 6 | Notification channel、OS permission API、Overdue後の送信ルール | Notification設計 |
-| 7 | 請求書画像のObject Storage、容量、保持期間、Signed URL | Data/API設計 |
+| 7 | 請求書画像の端末別表示・Cache動作の実機検証 | `KRL-TS-001`。Private Storage、保存Lifecycle、Signed URL 5分は`KRL-DATA-001`/`KRL-API-001`で定義済み。 |
 | 8 | 画面の最終文言、翻訳品質、実機のRTL/文字量検証 | Basic Design、Localization検証 |
 
 ## 11. 実装・レビュー前チェック
@@ -402,3 +406,4 @@ SCR-PROFILE-001
 | 0.1 | 2026/10/28 | 初版案。Screen、Modal、UI State、FRカバレッジを整理。 |
 | 0.2 | 2026/10/30 | 起動ルーティング、主ナビゲーション、Dashboardの情報優先順位、多ページ上限、品質状態、AI Retry、Candidate選択、Payment表示、通知権限、アクセシビリティおよびTBDの責任範囲を設計判断として明文化。 |
 | 0.3 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Candidate終了時の遷移、表示名の任意性を同期。 |
+| 0.4 | 2026/10/30 | Round 1 B4/F11/F13: Payment行の独立操作、未リンクRecord、5分の画像表示URL取得を同期。 |

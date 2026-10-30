@@ -425,4 +425,10 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 
 ## Trạng thái
 
+### 2026-10-30 - Remediation Batch B4
+
+- `CONFIRMED B4/F13` (người dùng duyệt trong chat): Khi xóa ToDo, giữ các `PaymentRecord` và gỡ `todo_id`; cho phép chỉnh sửa hoặc xóa riêng từng record từ Dashboard, kể cả record không còn liên kết ToDo. Thao tác record không tự thay đổi hạn ToDo hay lịch thông báo. Xóa riêng record không xóa ToDo hoặc ảnh do ToDo sở hữu.
+- `CONFIRMED B4/F11` (người dùng duyệt trong chat): Ảnh hóa đơn dùng URL có chữ ký TTL 5 phút để ưu tiên riêng tư. URL được cấp khi người dùng mở ảnh bằng Image ID qua `API-IMG-002`, sau khi kiểm owner; hết hạn thì cấp lại khi yêu cầu. Danh sách payment không chứa URL hoặc Storage key. URL đã cấp có thể còn hiệu lực đến hạn; không hứa thu hồi tức thì.
+- `DESIGN DECISION B4`: Ảnh vẫn thuộc ToDo; `invoice_images.payment_record_id` là liên kết tùy chọn để Dashboard chỉ đúng ảnh của một record. Các ảnh của ToDo đã xóa theo lifecycle hiện có; record vẫn giữ dữ liệu payment. Không tạo Payment Screen mới.
+
 Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.

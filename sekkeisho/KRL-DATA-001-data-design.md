@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -43,7 +43,8 @@ status: Draft - implementation reference
 ```text
 User
  ├─ UserProfile / UserDevice / NotificationSetting / NotificationRule
- ├─ ToDo ──< PaymentRecord / InvoiceImage / ToDoEvent / NotificationDelivery
+ ├─ ToDo ──< InvoiceImage / ToDoEvent / NotificationDelivery
+ ├─ PaymentRecord (ToDo link optional) ──< InvoiceImage (Record link optional)
  ├─ AIUsageDaily ─< AIUsageEvent
  └─ AnalysisSession [Transient]
        ├─< AnalysisPage [Transient]
@@ -113,11 +114,21 @@ Providerの`candidates[].due_date`はBackendで検証後、AnalysisCandidate/API
 | Entity | 主な項目 | ルール |
 |---|---|---|
 | ToDo | `todo_id`, `user_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from` | `open`、`completed`、`deleted`。`completed`はUserの記録であり、銀行確認ではない。 |
-| PaymentRecord | `payment_record_id`, `user_id`, `todo_id`, `record_title`, `category_code`, `billing_month`, `issued_at`, `due_at`, `paid_at`, `payment_state`, amount | `unpaid`、`paid_by_user`、`unconfirmed`。同月・同種類を統合しない。 |
-| InvoiceImage | `invoice_image_id`, `user_id`, `todo_id`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, timestamps | `pending`、`saved`、`failed`、`deleted`。Supabase Storage private bucketを使用する。 |
+| PaymentRecord | `payment_record_id`, `user_id`, `todo_id nullable`, `record_title`, `category_code`, `billing_month nullable`, `issued_at`, `due_at`, `paid_at`, `payment_state`, amount | `unpaid`、`paid_by_user`、`unconfirmed`。同月・同種類を統合しない。対象月が読めない場合は未確認のまま保持し、ToDoを通常削除してもRecordを残す。 |
+| InvoiceImage | `invoice_image_id`, `user_id`, `todo_id`, `payment_record_id nullable`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, timestamps | `pending`、`saved`、`failed`、`deleted`。ToDoが所有し、Payment recordとのLinkはDashboardで正しい行の画像を選ぶための任意参照。Supabase Storage private bucketを使用する。 |
 | ToDoEvent | `todo_event_id`, `todo_id`, `user_id`, `event_type`, `event_at`, `metadata` | Historyを列追加で増やさずEventで拡張する。 |
 
 ToDo保存とInvoice image保存は別Lifecycleとする。Image保存ErrorでもToDoはRollbackしない。RetryはToDo detailからだけ行う。
+
+#### PaymentRecordとInvoiceImageのLifecycle（B4）
+
+- Userが確認したPayment情報から作成したRecordは`payment_record_id`で個別に識別する。同じ`billing_month`・CategoryのRecordを統合せず、`todo_id = NULL`のRecordも履歴に表示する。編集・削除は必ずRecord IDとUser ownershipで対象を一件に限定する。
+- Recordの`record_title`、`category_code`、`billing_month`、`issued_at`、`due_at`、`paid_at`、`payment_state`、`amount_minor`を個別に編集できる。日付・金額が不明なら`NULL`を許し、銀行確認とみなさない。Recordの編集は紐付くToDoの`due_at`やNotificationを自動変更しない。ToDoの期限を変える場合は既存のToDo編集を使う。
+- `billing_month`が不明なRecordは月を推測せず`NULL`で保持し、Dashboardの「対象月未確認」に表示する。`paid_at`はUserが記録した日だけを入れる。`unpaid/unconfirmed`の時は`paid_at=NULL`、`paid_by_user`の時だけ記録日を任意で保持できる。状態を戻す編集では`paid_at`を明示的に空欄にして整合性を確認する。
+- UserがToDoを通常削除する時は、ToDoの`deleted_at`を設定する同じDB Transactionで紐付くRecordの`todo_id`を`NULL`にする。FKの`ON DELETE SET NULL`は物理削除時の保護であり、Soft Delete時には自動実行されない。Recordは残し、ToDoに紐付くInvoiceImageは既存の削除Policyに従ってObjectとMetadataを削除する。
+- UserがPayment recordを単独で削除する時はConfirm後にそのRecordだけをHard Deleteする。紐付くToDo、他のRecord、ToDoの完了履歴は残す。画像の`payment_record_id`は`NULL`へ外し、画像自体はToDoに残す。新たなSoft Delete保持期間は設けない。
+- InvoiceImageは常にOwnerのToDoを参照し、Payment recordの行に画像を表示する場合だけ同じOwner/ToDoの`payment_record_id`も保持する。MVPでは一つのPayment recordにつき有効な保存済み画像は最大1件。Record未リンクまたはToDo削除後の行には画像Buttonを表示しない。
+- Private Storageの`storage_key`だけを保存し、signed URLはDB・Logに保存しない。Userが画像を開く時だけOwnerと保存状態を確認してTTL 5分のURLを発行する。期限切れ後の再表示は同じImage IDで新しいURLを取得する。
 
 ### 4.4 Notification / AI usage
 
@@ -133,8 +144,9 @@ ToDo保存とInvoice image保存は別Lifecycleとする。Image保存Errorで�
 |---|---:|---|
 | User - ToDo | 1:N | ToDoは必ずUserを持つ。 |
 | User - PaymentRecord | 1:N | 月・種類によるUnique制約を作らない。 |
-| ToDo - PaymentRecord | 1:N / 0:N | 将来の複数月・未リンクRecordに対応する。 |
+| ToDo - PaymentRecord | 1:N / 0:N | 未リンクRecordを許可する。通常ToDo削除時はDB Transactionで`todo_id=NULL`にする。 |
 | ToDo - InvoiceImage | 1:N | MVP UIは1枚でもModelは複数を許可する。 |
+| PaymentRecord - InvoiceImage | 0:1（MVPの有効画像） | Image側に任意FK。Record削除時はFKだけ外し、ToDo所有のImageは残す。 |
 | ToDo - ToDoEvent | 1:N | Create、Update、Complete、Deleteを記録する。 |
 | AnalysisSession - Page/Candidate | 1:N | Page順、Candidate選択状態を保持する。 |
 | AnalysisCandidate - ToDo | 0..1:1 | Save時だけlinkする。 |
@@ -167,7 +179,7 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 
 - MobileはLaravel APIだけを利用し、Supabase service keyとDB credentialを持たない。
 - Laravelは全ResourceでUser ownershipを確認する。
-- Invoice imageはprivate bucket、必要時のみ短いsigned URLを発行する。
+- Invoice imageはprivate bucket、Owner確認後に開く時だけTTL 5分のsigned URLを発行する。URL自体は保存・Log出力しない。
 - LogにPassword、Token、Gemini key、Raw image、Raw prompt、PIIを出力しない。
 - DevelopmentはMockまたは匿名化Documentを使用し、Gemini Free Tierで実際の個人情報を処理しない。
 
@@ -193,6 +205,7 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 
 - [ ] Durable/Transient、Candidate/ToDoの境界が明確である。
 - [ ] Paymentの月・発行日・期限・支払日・状態を分離し、同月・同種類を統合していない。
+- [ ] ToDoをSoft DeleteしてもPaymentRecordを一件ずつ保持し、未リンクRecordを編集・削除できる。
 - [ ] Invoice imageをPrivate Storageで扱い、Public URLを保存していない。
 - [ ] User/JST date単位のAI quota、Account deletion、Backup expiryを管理できる。
 - [ ] Master/child tableによりCategory、Rule、Imageを追加できる。
@@ -206,3 +219,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.2 | 2026/10/30 | Entity、Relation、Transient AI、Quota、Payment、Invoice imageおよびAccount deletionを実装用に整理。 |
 | 0.3 | 2026/10/30 | Round 1 B1: Session Status、翻訳Transient Refおよび`due_date`から`due_at`へのMappingを明記。 |
 | 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: MVPの7 Category codeと日本語Label、`display_name`の任意性を確定。 |
+| 0.5 | 2026/10/30 | Round 1 B4/F11/F13: PaymentRecordの独立Lifecycle、ToDo Soft Delete時のUnlink、Image行Linkと5分signed URLを定義。 |

@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.5
+version: 0.6
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -40,8 +40,8 @@ Requirement -> User Flow -> Screen -> API -> Data -> Test Case
 | Document | Camera permission、1-10 pages、順序、追加、削除、再撮影、Quality |
 | AI | Prompt、JSON schema、非同期処理、Quota、Retry、Timeout、Unknown/Null、Privacy |
 | ToDo | Candidate選択、編集、個別保存、未保存状態、完了、削除 |
-| Payment | 月、発行日、期限、支払状態、複数record、Dashboard expand/collapse |
-| Invoice image | 任意保存、ToDoとのpartial success、DetailからのRetry、Private storage |
+| Payment | 月/未確認月、発行日、期限、支払状態、複数Record、Dashboard個別編集・削除、ToDo削除後の履歴 |
+| Invoice image | 任意保存、ToDoとのpartial success、DetailからのRetry、Private storage、5分URL再取得 |
 | Notification | 初回ToDo保存後のPermission、3日前/1日前、Due unknown、Completed停止 |
 | Security/Data | Ownership、Idempotency、Cascade delete、Log privacy、DB constraint |
 | NFR | File size、Timeout、Concurrency、Response time、Retry safety |
@@ -91,7 +91,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | FR-DOC-001/002・`KRL-FL-001` §5 | `SCR-DOC-001`、`SCR-DOC-002` | `API-DOC-001`、`analysis_pages` | TC-DOC-001 - 006 |
 | FR-AI-001 - 005・`KRL-FL-001` §5 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`analysis_*` | TC-AI-001 - 018 |
 | FR-TODO-001/002・`KRL-FL-001` §5 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 010 |
-| FR-PAY-001/002・`KRL-FL-001` §5 | Dashboard、ToDo Detail | `API-HOME-002`、`payment_records`、`invoice_images` | TC-PAY-001 - 004 |
+| FR-PAY-001/002・`KRL-FL-001` §5 | Dashboard、ToDo Detail | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002`、`payment_records`、`invoice_images` | TC-PAY-001 - 007、TC-SEC-003 |
 | FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile | `API-NOTIF-*`、`notification_deliveries` | TC-NOT-001 - 003 |
 | FR-DASH-001・`KRL-FL-001` §5 | `SCR-HOME-001` | `API-HOME-001`、`todos` | TC-DASH-001 |
 | Privacy/Security | All protected resources | Auth、RLS、private storage、usage | TC-SEC-001 - 006 |
@@ -160,6 +160,9 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-PAY-002 | 画面表示 | DashboardのPayment欄をExpand/Collapseする。 | 同じDashboard領域内で詳細を開閉でき、複数recordを欠落・統合せず表示する。 |
 | TC-PAY-003 | 処理 | Invoice image Switch OFF/ONでToDoをSaveする。 | OFFはimage uploadを呼ばない。ONはToDo保存後にimage保存を行う。 |
 | TC-PAY-004 | エラー・Retry | ToDo save成功後にimage saveを失敗させる。DashboardとToDo Detailを開く。 | ToDoはSavedのまま。RetryはToDo Detailだけに表示し、Dashboardからimage Retryを開始できない。 |
+| TC-PAY-005 | 個別編集・Validation | 同月・同Categoryの2 Recordと`todo_id=null`の1 Recordを作成し、1 IDだけTitle・Category・対象月・状態・金額を`API-PAY-001`で更新する。月を`null`、状態を`unpaid`かつ`paid_at`非NULL、負の金額でも試す。 | 指定したOwnerの一件だけ更新され、未確認月は専用区分へ移る。他のRecord、ToDoの期限・通知は不変。矛盾した状態/日付、負の金額、無効Categoryは422。状態を未払いへ戻す時は`paid_at=null`を明示する。 |
+| TC-PAY-006 | 削除・Lifecycle | ToDoに複数Recordを紐付けてToDoをConfirm削除し、`todo_id=null`の一件をDashboardからConfirm削除する。Cancelと他人のIDも試す。 | ToDoはSoft Delete、所有画像は削除対象、全Payment recordは履歴に残り`todo_id=null`。Record単独Deleteは選択一件だけHard Deleteし、他のRecord/ToDo/Imageは残る。残したImage IDは有効なToDo Detailから開ける。Cancelは無変更。他人のIDは404。 |
+| TC-PAY-007 | 画像表示・期限 | 同じToDoの2 Payment Recordにそれぞれ画像を保存し、一件だけ画像を開く。未リンクRecord、保存失敗Image、別Owner Image、ToDo削除Image、URL期限切れ、Object欠落を試す。 | Dashboardの各行は正しい`invoice_image_id`だけを持つ。開く時だけ`API-IMG-002`から300秒URLを得てInline表示し、期限切れは同じIDで再取得。ListにURL/Storage keyなし。別Owner/削除済みは404、未保存は409、Object欠落はURLを出さない。DashboardからUpload Retryしない。 |
 | TC-DASH-001 | 状況一覧 | 未完了、3日以内、4日後、期限超過、期限なし、完了済みで重要度が異なるToDoをDashboardへ表示する。 | 対応中、近日期限、期限超過、完了履歴を区別し、3日以内だけ近日期限とする。期限なしを過期と誤表示せず、重要度が判別できる。 |
 
 ## 10. Functional test cases - Notification
@@ -175,8 +178,8 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
 | TC-SEC-001 | Security | A01のTokenでA02のToDo、Analysis、Image URLを取得・更新する。 | 401/403またはNot Found相当を返し、A02のデータを推測できない。 |
-| TC-SEC-002 | Security | Mobile bundle、Response、Application log、Queue logを検索する。 | Gemini key、DB credential、Password、Token、Raw prompt、Raw image、PIIがない。 |
-| TC-SEC-003 | Security | Invoice imageを保存し、Storage objectとView URLを確認する。 | Private bucketに保存し、必要時だけ短いsigned URLを返す。Public permanent URLを作らない。 |
+| TC-SEC-002 | Security | Mobile bundle、通常API Response、Application log、Queue logを検索する。`API-IMG-002`のResponseは別に確認する。 | Gemini key、DB credential、Password、Auth Token、Raw prompt、Raw image、PIIを露出しない。例外として`API-IMG-002`だけは短命のsigned URLをResponseに返すが、Bundle・DB・Log・Analyticsには保存しない。 |
+| TC-SEC-003 | Security | A01/A02のInvoice imageを保存し、A01でA02のIDと自分のIDに`API-IMG-002`を要求する。Response header、List、DB、App/Server log、Analyticsを確認する。 | Private bucket、Owner確認、別Ownerは404。自分の保存済みImageだけ300秒URLを要求時に発行し、`Cache-Control: no-store`。Public permanent URLを作らず、URL/Storage keyをListや永続・Logに残さない。既発行URLの即時失効は保証しない。 |
 | TC-SEC-004 | Data | A01のAccount deletionをConfirmし、関連users/profile/todo/payment/image/session/usageを確認する。 | User所有データをDeletion Jobで削除し、SessionをRevokeする。Backup retentionは設計値以内である。 |
 | TC-SEC-005 | Data | `analysis_sessions`、`analysis_pages`、`analysis_candidates`の期限切れデータをPurgeする。 | Transient dataだけがhard deleteされ、Saved ToDo/Paymentは削除されない。 |
 | TC-SEC-006 | Data・API | 同じRequestをIdempotency-Key付きで複数回送る。 | Candidate save、image upload、必要なDelete requestが二重実行されない。KeyのOwnerを越えて再利用できない。 |
@@ -214,7 +217,7 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 | TC-DOC-001 - TC-DOC-006 | TBD | TBD | NOT RUN | - |
 | TC-AI-001 - TC-AI-018 | TBD | TBD | NOT RUN | - |
 | TC-TODO-001 - TC-TODO-010 | TBD | TBD | NOT RUN | - |
-| TC-PAY-001 - TC-PAY-004 | TBD | TBD | NOT RUN | - |
+| TC-PAY-001 - TC-PAY-007 | TBD | TBD | NOT RUN | - |
 | TC-DASH-001 | TBD | TBD | NOT RUN | - |
 | TC-NOT-001 - TC-NOT-003 | TBD | TBD | NOT RUN | - |
 | TC-SEC-001 - TC-SEC-006 | TBD | TBD | NOT RUN | - |
@@ -250,3 +253,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.3 | 2026/10/30 | `gemini-3.8-flash`を初期Model IDとしてTest条件へ反映。 |
 | 0.4 | 2026/10/30 | Round 1 B1: AI言語、Session Status、翻訳APIおよび`due_at` MappingのTestを更新。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F09/F10/F12/NEW-01: 令和日付、7 Category、Review終了、任意表示名とFLのAC追跡Testを追加。 |
+| 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment個別操作、Record/ToDo/Image lifecycle、5分URLのOwner・Expiry Testを追加。 |

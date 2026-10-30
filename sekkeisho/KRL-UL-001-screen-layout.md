@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -135,15 +135,21 @@ status: Draft - implementation reference
 | `priorityTodoCard` | Card | 最優先ToDo | — |
 | `todoPreviewList` | List | 未完了ToDo最大5件 | — |
 | `paymentHistorySection` | List | 月別Payment record | — |
+| `paymentMonthFilter` | Select | 対象月、対象月未確認 | ○ |
+| `paymentRecordRow` | Row | `payment_record_id`単位の種類・月・金額・期限・状態。ToDo未リンクは「ToDoなし」 | — |
+| `paymentRecordEdit` | Inline form | 選択した一件のTitle、Category、月、発行日、期限、User記録の支払日・状態、金額 | ○ |
+| `paymentRecordDelete` | Button + confirm state | Record名を確認して一件だけ削除。Cancel時は変更なし | ○ |
+| `invoiceImageView` | Button + inline image | `invoice_image_id`がある行だけ表示。開く時に5分URLを取得 | ○ |
+| `invoiceImageViewState` | State | Loading、URL期限切れ、取得/読込Error、画像なし | — |
 | `readDocumentButton` | Button | `SCR-DOC-001`へ | — |
 | `mainNavigation` | Navigation | Home / ToDo / Profile | — |
 | `dashboardStateMessage` | ErrorMessage | Empty / Error | — |
 
 **機能説明:** Userが今日対応すべきToDo、期限およびPaymentを確認する。
 
-**処理内容:** Overdue → Due soon → その他の未完了の順に表示。ToDoは最大5件。Paymentは同月・同種類でも統合せず、件数が多い場合はExpand/Collapse。
+**処理内容:** Overdue → Due soon → その他の未完了の順に表示。ToDoは最大5件。Paymentは同月・同種類でも統合せず、件数が多い場合はExpand/Collapse。対象月不明のRecordは専用区分に置く。編集・削除は`payment_record_id`で一件だけ指定し、`todo_id=null`も操作できる。Payment編集はToDo期限・通知を変更しない。削除後は一覧を再取得する。画像は保存済みの`invoice_image_id`で開く時だけ`API-IMG-002`を呼び、期限切れ時は再要求する。URLを永続保存しない。
 
-**State:** Loading、Empty、Overdue、Due soon、Completed、Payment multiple、Error。
+**State:** Loading、Empty、Overdue、Due soon、Completed、Payment multiple/unknown month、Record edit validation/save、Delete confirm/cancel/error、Image loading/expired/error。
 
 ### 4.4 画面レイアウト（画面名：書類撮影、画面ID：SCR-DOC-001）
 
@@ -232,13 +238,14 @@ status: Draft - implementation reference
 | `todoPaymentFields` | Input | Month / Issued / Due / State | ○ |
 | `todoImportanceSelect` | Select | 重要度 | ○ |
 | `invoiceImageSaveSwitch` | Switch | Invoice image保存 | ○ |
+| `savedInvoiceImages` | Button + inline image | 保存済みImage IDをToDo detailで開く。Record削除後もToDo所有Imageを参照可能 | ○ |
 | `invoiceImageError` | ErrorMessage | Image保存Error | — |
 | `todoSaveButton` | Button | ToDo保存 | — |
 | `todoCloseButton` | IconButton | Close | — |
 
 **機能説明:** Candidateまたは保存済みToDoを確認、編集、保存、完了記録する。
 
-**処理内容:** Field編集 → Validation → ToDo保存。Invoice imageはSwitch ON時だけ保存する。ToDo保存成功後にImage保存が失敗してもToDoはSavedとし、Image RetryはこのDetailだけで行う。
+**処理内容:** Field編集 → Validation → ToDo保存。保存済みToDoのPayment編集は対象`payment_record_id`を明示して一件だけ変更し、別RecordやToDo期限を推測で同期しない。Invoice imageはSwitch ON時だけ保存する。ToDo保存成功後にImage保存が失敗してもToDoはSavedとし、Image RetryはこのDetailだけで行う。保存済みImageはIDを開いた時だけ`API-IMG-002`で5分URLを取得し、期限切れなら再取得する。
 
 **State:** Validation、Save success/error、Completed、Overdue、Unknown value、Invoice image save error。
 
@@ -335,7 +342,7 @@ status: Draft - implementation reference
 | Notification | 最初のToDo保存成功後にPermissionを要求する。拒否しても主要FlowをBlockしない。 |
 | AI Retry | 同じBatchは2回目のError後に3回目Retryをしない。Reviewへ戻って画像変更時は新しい解析とする。 |
 | Transient data | Cancel、App close、Session expiry、Background 5分超過で未保存画像とAI resultを削除する。 |
-| Invoice image | Userが保存を選択した場合だけ保存する。保存ErrorのRetryはToDo Detailから行う。 |
+| Invoice image | Userが保存を選択した場合だけ保存する。保存ErrorのRetryはToDo Detailから行う。Dashboardは画像を開く時だけ5分URLを要求し、期限切れなら再取得する。 |
 
 ## 6. 画面遷移
 
@@ -364,7 +371,7 @@ status: Draft - implementation reference
 | 4 | 画像品質検出の技術閾値 | 画像処理技術検証 |
 | 5 | Account削除時の完全削除、保持、Backup | Data設計 |
 | 6 | Notification channelとOverdue後の扱い | Notification設計 |
-| 7 | Invoice imageのStorageと保持期間 | Data / API設計 |
+| 7 | Invoice image表示時の端末Cache/Preview終了動作の実機確認 | Test仕様。Private Storage、保存Lifecycle、5分URLはData/API設計で定義済み。 |
 
 ## 8. 実装チェックリスト
 
@@ -387,3 +394,4 @@ status: Draft - implementation reference
 | 0.2 | 2026/10/30 | 実装用に説明、TBDおよび処理内容を整理し、主要なLayout情報に絞った。 |
 | 0.3 | 2026/10/30 | Round 1 B1: 全文翻訳Modalのデータ取得、Retry、期限切れ表示をAPI Contractと同期。 |
 | 0.4 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Review終了Action、任意表示名の入力を同期。 |
+| 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Dashboard内のPayment個別操作、未確認月、5分Image URL表示Stateを追加。 |

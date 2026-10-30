@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.5
+version: 0.6
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -123,7 +123,10 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-TODO-004` | `PATCH /todos/{id}` | ToDo編集 | `MOD-TODO-001` | Yes |
 | `API-TODO-005` | `POST /todos/{id}/complete` | 完了記録 | `MOD-TODO-001` | Yes |
 | `API-TODO-006` | `DELETE /todos/{id}` | ToDo削除 | `MOD-TODO-001` | Yes |
+| `API-PAY-001` | `PATCH /payment-records/{id}` | Payment recordを一件編集 | `SCR-HOME-001` | Yes |
+| `API-PAY-002` | `DELETE /payment-records/{id}` | Payment recordを一件削除 | `SCR-HOME-001` | Yes |
 | `API-IMG-001` | `POST /todos/{id}/invoice-image` | Invoice image保存・Retry | `MOD-TODO-001` | Yes |
+| `API-IMG-002` | `GET /invoice-images/{id}/view-url` | Owner確認後、5分のView URLを発行 | `SCR-HOME-001`、`MOD-TODO-001` | Yes |
 | `API-PROFILE-001` | `GET /me` | Profile取得 | `SCR-PROFILE-001` | Yes |
 | `API-PROFILE-002` | `PATCH /me` | Profile更新 | `SCR-PROFILE-001` | Yes |
 | `API-NOTIF-001` | `GET /me/notification-settings` | Notification設定取得 | Profile | Yes |
@@ -164,13 +167,24 @@ Inputは`email`と`password`。Successは`200 OK`。Login Errorは`INVALID_CREDE
 
 `GET /api/v1/dashboard`
 
-Responseは`priority_summary`、最大5件の`todo_preview`、`payment_summary`およびNotification settingを含む。未確認の`due_at`、`amount`は推測しない。
+Responseは`priority_summary`、最大5件の`todo_preview`、`payment_summary`およびNotification settingを含む。未確認の`due_at`、`amount`は推測しない。`payment_summary`にsigned URLやStorage keyを含めない。
 
 #### API-HOME-002 - Payment expand
 
-`GET /api/v1/dashboard/payments?billing_month=YYYY-MM&page=1&per_page=20`
+`GET /api/v1/dashboard/payments?billing_month=YYYY-MM|unknown&page=1&per_page=20`
 
 同じ月・同じ種類のPayment recordを統合しない。`payment_state`は`unpaid`、`paid_by_user`、`unconfirmed`を区別する。`paid_by_user`は銀行の確認を意味しない。
+
+Responseの各行は`payment_record_id`、`todo_id`（`null`可）、`record_title`、`category_code`、`billing_month`（`YYYY-MM`または`null`）、`issued_at`、`due_at`、`paid_at`、`payment_state`、`amount_minor`、`currency_code`および保存済みの`invoice_image_id`（ない場合は`null`）を含む。`billing_month=unknown`は対象月未確認のRecordだけを返す。Image IDは同じRecord・有効なToDoに関連付けられた保存済み画像だけを返し、signed URLやStorage keyは一覧に含めない。OwnerのRecordだけを返し、ToDo削除後の未リンクRecordも表示する。月・種類の同一値で行を統合しない。
+
+並び順は`due_at ASC NULLS LAST`、同日の場合は`issued_at DESC NULLS LAST`、さらに`payment_record_id ASC`とする。Pageをまたぐ同月・同CategoryのRecordも統合しない。
+
+#### API-PAY-001 / 002 - Payment record個別操作
+
+- `PATCH /api/v1/payment-records/{id}`：OwnerのRecord IDだけを対象に、`record_title`、`category_code`、`billing_month`、`issued_at`、`due_at`、`paid_at`、`payment_state`、`amount_minor`を部分更新する。`todo_id = null`でも許可する。`record_title`は空でない文字列、`category_code`は`KRL-DATA-001` §4.0の7 code、`payment_state`は`unpaid/paid_by_user/unconfirmed`とし、この3項目に`null`を許さない。Amountは`null`または0以上、`billing_month`は`YYYY-MM`または`null`、その他の日付は有効な`YYYY-MM-DD`または`null`。月はDBに月初日で保存する。`currency_code`は既存値を維持する。Requestで省略したFieldは維持し、Nullable fieldへの明示的な`null`だけを未確認値として保存する。未確認月はDashboardの専用区分へ表示する。Responseは更新した一件の`payment_record_id`とFieldsを返す。
+- このPatchはToDoの`due_at`、`amount_minor`、完了状態や通知予定を自動変更しない。ToDoを変える場合は`API-TODO-004`を使う。`paid_by_user`はUserの記録であり、`paid_at`が不明なら推測した日付を作らない。
+- `unpaid/unconfirmed`に変更するRequestは`paid_at=null`を明示し、Backendは状態と支払日の矛盾を`422 VALIDATION_ERROR`で拒否する。`paid_by_user`の`paid_at`はUserが実際の日付を記録した場合だけ保存し、不明なら`null`を許す。
+- `DELETE /api/v1/payment-records/{id}`：OwnerがDashboardの一件削除をConfirmした後、そのRecordだけをHard Deleteし`204 No Content`を返す。関連Imageの`payment_record_id`は`NULL`にし、ToDoとそのImageは残す。他の同月・同種類Recordを削除しない。異なるOwnerまたは存在しないIDは`404 RESOURCE_NOT_FOUND`とし、他人のRecordの存在を示さない。
 
 #### API-TODO-001 - Candidate保存
 
@@ -188,15 +202,15 @@ Responseは`priority_summary`、最大5件の`todo_preview`、`payment_summary`�
 | `payment` | `billing_month`、`issued_at`、`payment_state`。 |
 | `invoice_image_requested` | UserがInvoice image保存を選択した場合だけ`true`。 |
 
-Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。ToDo保存成功とInvoice image保存失敗は別状態として扱う。
+Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。
 
 #### API-TODO-002 - 006
 
 - `GET /api/v1/todos`：`view=all|overdue|due_soon|completed`、`sort=due_at_asc|importance_desc|created_at_desc`、最大20件/page。
-- `GET /api/v1/todos/{id}`：ToDo detail取得。
-- `PATCH /api/v1/todos/{id}`：`title`、`action`、`due_at`、`amount`、`importance`、`payment`を編集する。
+- `GET /api/v1/todos/{id}`：ToDo detail取得。ToDoが有効な場合、関連するPayment record IDと保存済みInvoice image IDの一覧も返す。URLやStorage keyは返さない。
+- `PATCH /api/v1/todos/{id}`：`title`、`action`、`due_at`、`amount`、`importance`を編集する。既存の`payment`編集を同時に送る場合は対象`payment_record_id`を必須にし、Owner/ToDo一致を確認して一件だけ更新する。複数Recordを月やCategoryで推測して選ばない。ToDoの`due_at`とPaymentの`due_at`は別Fieldであり、明示されない側を自動変更しない。
 - `POST /api/v1/todos/{id}/complete`：Userの完了記録を保存し、未送信Notificationを停止する。
-- `DELETE /api/v1/todos/{id}`：Confirm後に削除する。関連Invoice imageも削除する。
+- `DELETE /api/v1/todos/{id}`：Confirm後にSoft Deleteする。同じDB Transactionで紐付くPayment recordの`todo_id`を`NULL`にし、Record履歴は保持する。関連Invoice imageは既存Policyに従って削除し、以後新しいView URLを発行しない。FKのON DELETE SET NULLだけに依存しない。
 
 ### 6.3 AI解析・Gemini API
 
@@ -281,9 +295,18 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 
 - ToDo保存後だけ呼び出す。
 - Userが保存を選択した場合だけUploadする。
-- StorageはSupabase Storageのprivate bucketを使用し、必要時だけ短いsigned URLを返す。
+- `payment_record_id`は任意。ただしDashboardの特定Payment行へ画像を表示する場合は`API-TODO-001`が返したRecord IDを渡し、Backendが同じOwner/ToDoへのLinkを検証する。MVPでは一Recordに有効な保存済み画像は最大1件。Responseは`invoice_image_id`、`payment_record_id`、`invoice_image_status`を返し、signed URLは含めない。
+- StorageはSupabase Storageのprivate bucketを使用する。Storage keyやPublic URLをMobileへ返さない。
 - Upload ErrorはToDoをRollbackせず、`invoice_image_status: failed`としてdetailからRetryする。
 - DashboardからInvoice image Retryを実行しない。
+
+#### API-IMG-002 - Invoice image表示URL
+
+`GET /api/v1/invoice-images/{id}/view-url`
+
+- Laravelが認証UserとImageのOwner、ToDoが有効であること、Imageの`status=saved`とObject参照を確認する。別UserのIDや削除済みImageは`404 RESOURCE_NOT_FOUND`、保存前/失敗中は`409 IMAGE_NOT_READY`。Dashboardは`API-HOME-002`の`invoice_image_id`で要求し、ToDo detailも同じImage IDを使う。
+- 確認後にPrivate Objectのsigned URLを要求時だけ発行し、TTLを300秒（5分）にする。`200 OK`は`invoice_image_id`、`signed_url`、`expires_at`を返し、`Cache-Control: no-store`を指定する。URLとStorage keyをDB、App/Server log、Analyticsに保存しない。
+- Imageを再表示する時、またはURL期限切れでLoadに失敗した時は同じEndpointを再要求して新しいURLを取得する。List/Payment expandの時点で先にURLを発行しない。Objectがない場合は`404 RESOURCE_NOT_FOUND`としてURLを発行せず、画像なし状態へ戻す。MobileはURLを永続Cacheに保存せず、Preview Close/Logout時に表示Stateから破棄する。既に発行したURLは個別に取り消せないため、LogoutやRecord削除で即時無効になったとは表示しない。
 
 #### API-NOTIF-001 / 002
 
@@ -305,6 +328,7 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 401 | `SESSION_EXPIRED` | Transient dataを削除してLoginへ戻る。 |
 | 403 | `FORBIDDEN` | 権限Errorを表示する。 |
 | 404 | `RESOURCE_NOT_FOUND` | ListまたはDashboardをReloadする。 |
+| 409 | `IMAGE_NOT_READY` | 画像の保存状態を表示し、ToDo detailでUpload Retryを案内する。 |
 | 409 | `CONFLICT` / `ANALYSIS_ALREADY_RUNNING` | 二重処理を防ぎ、現在の状態を表示する。 |
 | 409/410 | `ANALYSIS_NOT_READY` / `ANALYSIS_EXPIRED` | 翻訳を開始せず、解析待ちまたは再撮影へ案内する。 |
 | 413 | `FILE_TOO_LARGE` | 画像を圧縮または再撮影する。 |
@@ -332,6 +356,7 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | Dashboard / Payment | `API-HOME-001`～`002` | Payment recordを統合しない。 |
 | ToDo Detail / Image | `API-TODO-003`～`006`、`API-IMG-001` | Image ErrorでもSaved ToDoを保持する。 |
 | Profile / Delete | `API-PROFILE-*`、`API-NOTIF-*`、`API-ACCOUNT-001` | Permission拒否でも主要機能をBlockしない。 |
+| Payment / Image view | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002` | Record IDごとに操作し、画像URLはOwner確認後に要求時だけ発行する。 |
 
 ## 10. 実装前の確認事項
 
@@ -363,3 +388,4 @@ BackendのApp settingとDeviceのOS Permissionを分けて扱う。最初のToDo
 | 0.3 | 2026/10/30 | MVP modelを`gemini-3.8-flash`に決定し、Structured Outputs利用をAPI ruleへ追加。 |
 | 0.4 | 2026/10/30 | Round 1 B1: `queued`開始、Resultの`due_at`、全文翻訳APIと言語CodeをAI Contractへ同期。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F10/F12/NEW-01: 7 Category、令和日付、Review終了、任意`display_name`を反映。 |
+| 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別編集/削除、ToDo Soft Delete時Unlink、Image ID別5分View URLを定義。 |

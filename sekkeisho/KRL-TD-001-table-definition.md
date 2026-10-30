@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.4
+version: 0.5
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -103,8 +103,8 @@ Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Lo
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
 | `todos` | `id uuid`, `user_id`, `title varchar(200)`, `action text`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from`, `deleted_at`, timestamps | FK User/Category/Importance。Statusは`open/completed/deleted`。Amountは0以上。 |
-| `payment_records` | `id uuid`, `user_id`, `todo_id`, `record_title`, `category_code`, `billing_month date`, `issued_at`, `due_at`, `paid_at`, `payment_state`, `amount_minor`, `currency_code`, timestamps | FK User CASCADE、ToDo SET NULL。Stateは`unpaid/paid_by_user/unconfirmed`。月・種類のUniqueは禁止。 |
-| `invoice_images` | `id uuid`, `user_id`, `todo_id`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, `uploaded_at`, `deleted_at`, timestamps | FK User/ToDo。Storage key UNIQUE。Statusは`pending/saved/failed/deleted`。 |
+| `payment_records` | `id uuid`, `user_id`, `todo_id uuid NULL`, `record_title NOT NULL`, `category_code NOT NULL`, `billing_month date NULL`, `issued_at date NULL`, `due_at date NULL`, `paid_at date NULL`, `payment_state NOT NULL`, `amount_minor integer NULL`, `currency_code`, timestamps | FK User CASCADE、ToDo ON DELETE SET NULL。Stateは`unpaid/paid_by_user/unconfirmed`。月・種類のUniqueは禁止。Userが個別削除した場合はこの行だけHard Delete。 |
+| `invoice_images` | `id uuid`, `user_id`, `todo_id`, `payment_record_id uuid NULL`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, `uploaded_at`, `deleted_at`, timestamps | FK User/ToDo、PaymentRecord ON DELETE SET NULL。Storage key UNIQUE。Statusは`pending/saved/failed/deleted`。ImageとRecordのOwner/ToDo一致はBackendで検証。 |
 | `todo_events` | `id uuid`, `todo_id`, `user_id`, `event_type`, `event_at`, `metadata jsonb`, `created_at` | FK User/ToDo。Append-only。 |
 
 ToDoの通常Deleteは`deleted_at`を使用する。Invoice imageはUserが保存を選択した場合だけ作成し、保存ErrorでもToDoをRollbackしない。
@@ -123,7 +123,8 @@ ToDoの通常Deleteは`deleted_at`を使用する。Invoice imageはUserが保�
 ```text
 users
  ├─ user_profiles / user_devices / notification_settings / notification_rules
- ├─ todos ──< payment_records / invoice_images / todo_events / notification_deliveries
+ ├─ todos ──< invoice_images / todo_events / notification_deliveries
+ ├─ payment_records (todo_id nullable) ──< invoice_images (payment_record_id nullable)
  ├─ ai_usage_daily ─< ai_usage_events
  └─ analysis_sessions [Transient]
        ├─< analysis_pages
@@ -140,11 +141,13 @@ users
 | `analysis_pages` | UNIQUE `analysis_session_id + page_no` | Page順を保持 |
 | `analysis_candidates` | UNIQUE `analysis_session_id + candidate_key` | Candidate重複防止 |
 | `todos` | `(user_id, status_code, due_at)` | List/Dashboard検索 |
-| `payment_records` | `(user_id, billing_month, due_at)` | Payment history |
+| `payment_records` | `(user_id, billing_month, due_at)`、`todo_id`。CHECK：`amount_minor IS NULL OR amount_minor >= 0`、`payment_state IN ('unpaid','paid_by_user','unconfirmed')`、`payment_state = 'paid_by_user' OR paid_at IS NULL`、`billing_month IS NULL OR EXTRACT(DAY FROM billing_month) = 1` | Payment history、状態と支払日の整合、ToDo Soft Delete時のUnlink |
+| `invoice_images` | `payment_record_id`が非NULLかつ`status='saved'`かつ`deleted_at IS NULL`の場合だけPartial unique | MVPで1 Recordに有効な保存済み画像を最大1件にする |
 | `notification_deliveries` | `(todo_id, rule_id, scheduled_at)` | Notification Idempotency |
 | `ai_usage_daily` | PK `user_id + jst_date` | Daily quota |
 
 `payment_records`には`user_id + billing_month + category_code`のUniqueを作らない。同月・同種類の複数Recordを許可する。
+ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作しない。`todos.deleted_at`設定と紐付く`payment_records.todo_id = NULL`を同じDB Transactionで行う。Record単独DeleteはConfirm後に一行だけHard Deleteし、`invoice_images.payment_record_id`だけをNULLにする。ImageはToDo所有のまま保持する。
 
 ## 7. Delete・Data lifecycle
 
@@ -152,8 +155,8 @@ users
 |---|---|---|
 | Analysis session/page/candidate | Cancel時にPurge | Expiry、Logout、Session expired、Background 5分でHard delete |
 | ToDo | `open` → `completed` / `deleted` | Account deletionで関連データをCascade |
-| Payment record | Historyとして保持 | Account deletionで削除 |
-| Invoice image | Private Storage、Error時Retry | ToDo/User削除時にObjectとmetadataを削除 |
+| Payment record | ToDo通常削除後も`todo_id=NULL`で保持。Userが一件を削除する時だけその行をHard Delete | Account deletionで削除 |
+| Invoice image | Private Storage、Error時Retry。View URLは開く時にOwner確認後TTL 5分で発行し、DB/Logには保存しない | ToDo/User削除時にObjectとmetadataを削除。Record単独削除ではImageを残す |
 | AI usage | Daily counterでQuota管理 | Eventは30日、User削除時は匿名化/削除 |
 | Backup | 暗号化して運用 | 最大7日後に期限切れ、Appへ復元しない |
 
@@ -180,7 +183,7 @@ users
 
 - MobileにDB credential、Supabase service key、Gemini API keyを入れない。
 - Laravelの全QueryでToken Userのownershipを確認する。
-- Invoice imageはSupabase Storage private bucket、短いsigned URLだけを返す。
+- Invoice imageはSupabase Storage private bucketに置き、Owner確認後に要求されたImage IDに対してTTL 5分のsigned URLだけを返す。URLをDB/Logに保存しない。
 - LogにPassword、Token、API key、Raw image、Raw prompt、PIIを出力しない。
 - DevelopmentはMockまたは匿名化Documentを使用し、Gemini Free Tierで実際の個人情報を処理しない。
 - RLSはDefense-in-depth、Laravel Authorizationを主なSecurity boundaryとする。
@@ -200,6 +203,7 @@ users
 - [ ] Durable dataとTransient dataを分離している。
 - [ ] Paymentの月、発行日、期限、支払日、状態を分離している。
 - [ ] 同月・同種類のPayment recordをUniqueで統合していない。
+- [ ] Soft DeleteしたToDoのPayment recordを保持し、OwnerによるRecord単独操作が他のRecordへ影響しない。
 - [ ] ImageはDB BLOB/Public URLではなくPrivate Storageを使用する。
 - [ ] Candidate、Quota、NotificationがAPI Flowと追跡できる。
 - [ ] Migration順、Deferred FK、Indexを実装できる。
@@ -212,3 +216,4 @@ users
 | 0.2 | 2026/10/30 | ToDo/Payment/Image、Transient AI、Quota、Delete policyを実装用に簡略化。 |
 | 0.3 | 2026/10/30 | Round 1 B1: Queue Status、翻訳Transient Object、説明言語Codeと`due_at` Mappingを同期。 |
 | 0.4 | 2026/10/30 | Round 1 B3/F05/NEW-01: Category seedを7 codeへ拡張し、`display_name`のNULL許可を明記。 |
+| 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Record単独操作とSoft Delete時Unlink、ImageのRecord参照、5分View URLを定義。 |
