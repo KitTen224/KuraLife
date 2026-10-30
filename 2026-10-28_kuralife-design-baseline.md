@@ -446,3 +446,7 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED B6/F07` (người dùng bổ sung trong chat): Dự kiến triển khai ở một AWS Region thuộc Hoa Kỳ. Mã Region cụ thể chưa được chọn. Domain dùng thử thời gian đầu sẽ được tìm sau; tên miền, quyền quản lý DNS và phương thức cấp/gia hạn chứng chỉ TLS vẫn `TBD`.
 
 Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.
+
+### 2026-10-30 - Remediation Batch B7
+
+- `CONFIRMED B7/D10` (người dùng duyệt trong chat): Chưa cần bản WBS offline trong repo; giữ liên kết Notion hiện tại tại `ASIA_UNITY_WBS.txt`. Không tạo `KRL-WBS-001` chỉ để đáp ứng action item của audit. Nếu yêu cầu nộp của trường thay đổi, kiểm nguồn WBS và quyết định lại trước khi xuất snapshot.
