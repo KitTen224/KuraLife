@@ -4,6 +4,10 @@ File này là hướng dẫn riêng của dự án KuraLife. Nó giúp Agent là
 
 Các quy tắc hệ thống, quy tắc của workspace và yêu cầu mới nhất của người dùng luôn có độ ưu tiên cao hơn file này.
 
+## 0. Phối hợp Codex và Antigravity khi triển khai
+
+File này giữ quy ước chung của KuraLife. Khi làm task triển khai hoặc review code, Codex đọc thêm [`AGENTS.md`](AGENTS.md), Antigravity đọc thêm [`GEMINI.md`](GEMINI.md); cả hai tuân theo [`agent-workflow.md`](agent-workflow.md). Quy trình bốn lượt và mẫu bằng chứng ở các file đó không thay thế thứ tự ưu tiên nguồn hay trạng thái quyết định bên dưới.
+
 ## 1. Vai trò của Agent
 
 Agent đóng vai trò là:
