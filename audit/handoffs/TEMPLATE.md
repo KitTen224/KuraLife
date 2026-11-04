@@ -10,6 +10,7 @@
 - Readiness gate và giới hạn:
 - Git status trước task / thay đổi có sẵn:
 - File dự kiến sửa; file thực tế sửa:
+- Sửa 設計書: tài liệu/mục, version cũ → mới, link `review/sekkeisho/` hoặc `không có`:
 - Câu hỏi chặn cần user quyết định (nếu có):
 
 ## 1. Codex — Proposal / Implementation
@@ -18,6 +19,7 @@
 - Giả định kỹ thuật có thể đảo ngược:
 - Diff / file / vị trí code:
 - Test đã chạy: lệnh, môi trường, kết quả, exit code:
+- Lỗi 設計書 phát hiện và căn cứ sửa / điểm chờ user:
 - Chưa kiểm tra / rủi ro:
 - Bàn giao lúc:
 
@@ -29,6 +31,7 @@
 
 - Phạm vi đã kiểm tra và lệnh/kết quả:
 - Phần `NOT RUN`:
+- Kiểm tra riêng thay đổi 設計書 và `改訂履歴`:
 - Nếu không có finding, ghi rõ phạm vi và bằng chứng kiểm tra:
 - Bàn giao lúc:
 
@@ -49,6 +52,11 @@
 | C-01 | | | |
 
 - Test chạy lại: lệnh, môi trường, kết quả, exit code:
+- Xác minh từng sửa đổi 設計書 và hồ sơ `review/sekkeisho/`:
+
+| 設計書 / version | Kết quả `VERIFIED CLOSED` / `OPEN` / `BLOCKED` / `NOT RUN` | Bằng chứng |
+|---|---|---|
+| | | |
 - Giới hạn chưa kiểm tra:
 - Trạng thái task: `VERIFIED` / `OPEN` / `BLOCKED` / `AWAITING CHALLENGE` / `AWAITING VERIFICATION`:
 - Bàn giao lúc:

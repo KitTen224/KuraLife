@@ -7,8 +7,10 @@ Giao **một task nhỏ cho Codex**. Bộ điều phối gọi `codex exec` đ�
 Từ thư mục gốc KuraLife trên Windows PowerShell:
 
 ```powershell
-python tools/agent_orchestrator.py --slug todo-crud --task "Triển khai ToDo CRUD theo 設計書 hiện hành, viết test phù hợp; không làm phần Candidate tích hợp còn TBD"
+python tools/agent_orchestrator.py --slug todo-crud --task "Triển khai ToDo CRUD theo 設計書 hiện hành" --allow-path "backend/app/" --allow-path "backend/tests/" --allow-path "sekkeisho/KRL-API-001-api-design.md" --check-command "php artisan test"
 ```
+
+Đây là ví dụ cho lúc mã nguồn backend đã tồn tại; thay đường dẫn và lệnh test theo cấu trúc thực tế. `--allow-path` bắt buộc, dùng file chính xác hoặc tiền tố thư mục có `/` ở cuối. Không cho phép sửa file quy tắc, bộ điều phối, `_work/`, `audit/`, `review/` trong run triển khai. `--check-command` chạy bằng argv trực tiếp trong worktree, không qua shell; có thể lặp lại. Nếu không khai báo lệnh test phù hợp, run không thể `VERIFIED`.
 
 Với task dài, lưu nội dung thật vào một file UTF-8 rồi dùng `--task-file <path>`. `--slug` chỉ dùng chữ thường, số, `-`, `_`. Có thể đặt `--max-rounds 1..5` (mặc định 2). Mỗi lượt trả JSON theo schema và có log CLI riêng.
 
@@ -18,25 +20,26 @@ Nếu run dừng tại `NEEDS_USER`, sau khi cậu đưa ra quyết định, ti�
 python tools/agent_orchestrator.py --resume-run "RUN_ID_TỪ_OUTPUT" --decision "Quyết định của cậu cho điểm đang bị chặn"
 ```
 
-Lượt tiếp tục bắt đầu một vòng bốn bước mới để hai agent kiểm tra lại toàn task với quyết định mới. Run `OPEN` hoặc `NOT_RUN` cũng có thể tiếp tục bằng `--resume-run "RUN_ID_TỪ_OUTPUT"` khi đã bổ sung điều kiện kiểm tra. Bản handoff trước đó được backup trong thư mục log của run.
+Lượt tiếp tục bắt đầu một vòng bốn bước mới để hai agent kiểm tra lại toàn task với quyết định mới. Run `OPEN`, `BLOCKED` do môi trường hoặc `NOT_RUN` cũng có thể tiếp tục bằng `--resume-run "RUN_ID_TỪ_OUTPUT"` khi điều kiện kiểm tra đã sẵn sàng. Run `ERROR` cần xem xét thủ công và mở task mới; không tự resume qua lỗi guard. Bản handoff trước đó được backup trong thư mục log của run.
 
 ## Git và dữ liệu đang có
 
 - Worktree được tạo ở thư mục anh em `kuralife-agent-worktrees/<run-id>/`, từ `HEAD` hiện tại. Các file đã sửa/chưa theo dõi trong checkout gốc được **sao chép** sang worktree trước khi agent chạy, trừ `_work/`; bản gốc không đổi. File giống `.env` hoặc credential bị từ chối. Đổi tên/xóa/merge conflict chưa được overlay tự động: bộ điều phối dừng trước khi tạo branch.
 - Không tự commit, merge, push, deploy, reset hay xóa worktree. Sau khi xong, kiểm tra branch/worktree và chọn cách tích hợp bằng quyết định riêng. Các thay đổi có sẵn ở nguồn được ghi trong `_work/agent-runs/<run-id>/source.json` để phân biệt với phần agent tạo.
-- Handoff kết quả nằm ở `audit/handoffs/<run-id>.md` **trong worktree**. Log, schema, từng JSON và trạng thái nằm ở checkout gốc: `_work/agent-runs/<run-id>/`. Không dùng exit code CLI đơn lẻ làm bằng chứng `VERIFIED`.
+- Handoff kết quả nằm ở `audit/handoffs/<run-id>.md` **trong worktree**. Log, schema, từng JSON, baseline, phạm vi, lệnh test và trạng thái nằm ở checkout gốc: `_work/agent-runs/<run-id>/`. Coordinator ghi `checks-result.json` cùng stdout/stderr và exit code từng lệnh. Không dùng exit code CLI đơn lẻ làm bằng chứng `VERIFIED`.
+- Nếu code/test cho thấy 設計書 sai và có căn cứ sửa, Codex cập nhật Markdown nguồn, tăng version và `改訂履歴`; bộ điều phối tạo [`review/sekkeisho/<run-id>.md`](../review/sekkeisho/README.md) trong worktree. Antigravity kiểm tra từng tài liệu. Mọi tài liệu sửa phải có review `VERIFIED CLOSED` trước khi task được gọi là `VERIFIED`. PDF cũ được ghi là `STALE / NOT UPDATED` cho đến khi xuất lại và render QA.
 
 ## Trạng thái và giới hạn
 
 | Trạng thái | Ý nghĩa |
 |---|---|
-| `VERIFIED` | Antigravity đã chạy Verification, đóng mọi finding trong lượt đó và xác nhận kiểm tra cần thiết. |
+| `VERIFIED` | Antigravity đã chạy Verification, đóng mọi finding và sửa 設計書; coordinator chạy check đã khai báo thành công. |
 | `OPEN` | Còn finding; bộ điều phối thử tối đa số vòng đã đặt rồi dừng. |
 | `NEEDS_USER` | Một quyết định chặn đã được nêu trong JSON; hỏi người dùng và dùng `--resume-run` sau khi có câu trả lời. |
 | `BLOCKED` / `NOT_RUN` | Agent hoặc môi trường không thể xác minh. |
 | `ERROR` | CLI, schema, Git guard hoặc kiểm tra read-only lỗi. |
 
-Antigravity chạy ở `--mode plan` với file `--settings` **chỉ cho phiên đó**: cho phép một danh sách lệnh Git đọc, liệt kê file và test/lint **khớp nguyên dòng**, đồng thời cấm ghi file và các lệnh Git thay đổi lịch sử. Cài đặt toàn cục của Antigravity không bị sửa. Nếu test cần lệnh khác và bị từ chối ở headless mode, run phải dừng ở `NOT_RUN`/`ERROR` để mở rộng allowlist có kiểm soát; không dùng `--dangerously-skip-permissions`. Bộ điều phối còn kiểm tra hash file trước/sau mỗi lượt Antigravity và dừng nếu có thay đổi. Nó cũng dừng nếu một agent đổi Git HEAD/branch. Handoff `VERIFIED` chỉ nói về phạm vi task và các phép kiểm tra có bằng chứng; không biến module `CONDITIONAL` hoặc `FAIL` trong readiness plan thành release-ready.
+Antigravity chạy ở `--mode plan --sandbox` với file `--settings` **chỉ cho phiên đó**: giới hạn lệnh Git đọc, liệt kê file và một số lệnh test/lint; cấm tool ghi file và lệnh Git đổi lịch sử. Cài đặt toàn cục của Antigravity không bị sửa. Nếu test cần lệnh khác và bị từ chối ở headless mode, run dừng ở `NOT_RUN`/`ERROR` để điều chỉnh allowlist có kiểm soát; không dùng `--dangerously-skip-permissions`. Coordinator kiểm tra hash file trước/sau lượt Antigravity, khóa file quy tắc và đường dẫn ngoài phạm vi sau mỗi lượt, dừng nếu Git HEAD/branch đổi. Lệnh test được chọn vẫn phải được Antigravity đánh giá về coverage; coordinator chỉ chứng minh nó thực sự chạy và exit code. Những guard này không thay thế sandbox hệ điều hành hoặc kiểm soát quyền đối với dịch vụ bên ngoài. Handoff `VERIFIED` chỉ nói về phạm vi task và các phép kiểm tra có bằng chứng; không biến module `CONDITIONAL` hoặc `FAIL` trong readiness plan thành release-ready.
 
 ## Kiểm tra trước khi dùng
 

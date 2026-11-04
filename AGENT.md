@@ -98,11 +98,15 @@ Dùng [`school_templates/KuraLife-sekkeisho-template.md`](school_templates/KuraL
 
 ### Quy trình xuất và ghi đè
 
-- Dùng `_work/generate_kuralife_doc_pdf.py` để xuất PDF sekkeisho.
+- Dùng `tools/pdf/generate_kuralife_doc_pdf.py` để xuất PDF sekkeisho.
 - Xuất vào `_work/pdf-staging/`, render QA vào `_work/rendered/`, sau đó mới publish vào `sekkeisho/pdf/<document_id>.pdf`.
 - Trước khi ghi đè file PDF đã có, copy backup vào `_work/backups/YYYYMMDD-.../`.
 - Khi chỉ sửa form hoặc layout, giữ nguyên tên file đích; không tự tạo hậu tố `_v2`, `_new` hoặc file song song.
 - Trước khi giao phải kiểm tra: PDF mở được, số trang hợp lý, font Nhật hiển thị, title/heading đủ đậm, bảng không bị cắt, sơ đồ không bị mất, `作成者` chỉ có tên người dùng và không có chuỗi `Codex`.
+
+### Sửa lỗi 設計書 phát hiện khi triển khai
+
+Khi code hoặc test cho thấy 設計書 hiện hành sai, thiếu hoặc mơ hồ, áp dụng [`agent-workflow.md` — Sửa 設計書](agent-workflow.md) và ghi hồ sơ tại [`review/sekkeisho/`](review/sekkeisho/README.md). Với lỗi có căn cứ từ quyết định `CONFIRMED` hoặc mâu thuẫn kỹ thuật kiểm chứng được, sửa ngay Markdown nguồn, tăng `version` ở frontmatter và bảng metadata, thêm dòng `改訂履歴` có ngày/lý do, rồi để Antigravity kiểm tra độc lập. Giữ nguyên mã tài liệu và `author`. Nếu sửa đổi đụng quyết định nghiệp vụ/contract chưa được duyệt, đánh dấu `TBD` và hỏi người dùng trước khi chốt. Ghi rõ PDF liên quan còn cũ nếu chưa xuất lại và QA.
 
 ## 4.2 Quy ước cố định cho Screen Layout / 画面レイアウト
 

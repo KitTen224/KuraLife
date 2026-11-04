@@ -20,12 +20,20 @@
 Nếu Verification còn `OPEN`, quay lại lượt Rebuttal rồi Verification. Nếu phát sinh finding mới, lập ID mới và bắt đầu từ Challenge cho mục đó. Không dùng lời xác nhận của cùng một agent thay cho lượt của agent còn lại.
 Nếu Challenge không có finding, Codex ghi `NO FINDINGS TO REBUT` ở lượt 3; Antigravity vẫn phải thực hiện lượt 4 để xác nhận phạm vi và các phép kiểm tra. Một `ALTERNATIVE` thay đổi nghiệp vụ hoặc contract đã duyệt cần quyết định của người dùng trước khi triển khai.
 
+## Sửa 設計書 khi code phát hiện lỗi
+
+1. Codex ghi rõ chỗ sai, thiếu hoặc mơ hồ ở **tài liệu Markdown hiện hành** (path, mã, version, mục/ID), biểu hiện khi triển khai/test, nguồn ưu tiên hoặc bằng chứng độc lập chứng minh vấn đề, và tác động lên code/API/Data/Test. Code mới viết một mình không phải căn cứ để đổi thiết kế.
+2. Nếu cách sửa hoặc bổ sung suy ra rõ từ quyết định `CONFIRMED`, contract đã duyệt hoặc mâu thuẫn kỹ thuật có thể tái hiện, Codex sửa đúng phần đó và các tài liệu liên quan bị lệch. Mỗi tài liệu sửa tăng thành phần version cuối (`0.8 → 0.9`), đồng bộ frontmatter với bảng metadata, thêm một dòng `改訂履歴` có version/ngày/nội dung. Giữ ID và author; không âm thầm sửa phạm vi MVP.
+3. Nếu có nhiều cách sửa hợp lý, ảnh hưởng nghiệp vụ/privacy/chi phí, hoặc đụng hai nguồn `CONFIRMED` mâu thuẫn, Codex ghi `TBD`/đề xuất trong báo cáo và hỏi cậu trước khi chốt. Không sửa 設計書 như quyết định chính thức khi chưa có câu trả lời.
+4. Bộ điều phối tạo `review/sekkeisho/<run-id>.md` từ bằng chứng Codex và bản diff/version thực tế. Antigravity kiểm tra sửa đổi trong Challenge và xác nhận **từng tài liệu** ở Verification. Hồ sơ ghi `OPEN` cho đến khi có bằng chứng đóng; nếu không có sửa đổi 設計書, không tạo review record giả.
+5. Khi báo cáo cậu, liệt kê tài liệu/mục, version cũ → mới, lỗi và căn cứ sửa, phần code/test bị ảnh hưởng, trạng thái review và PDF nào còn cần xuất/QA. `review/` là lịch sử kiểm tra; 設計書 Markdown vẫn là nguồn chính. Không coi PDF cũ là đã cập nhật.
+
 ## Bằng chứng và kết luận
 
 - Viện dẫn path + mục/ID của 設計書 và vị trí code; nêu lệnh test, môi trường, exit code/kết quả. Ghi `NOT RUN` khi không chạy được. Không gắn `PASS` cho dự đoán, mock, kiểm tra tĩnh hoặc báo cáo cũ như thể đã kiểm tra runtime hiện tại.
 - Mức độ finding: `BLOCKER` (sai quyết định/thiết kế hoặc lỗi an toàn ngăn bước hiện tại), `MAJOR` (sai chức năng/contract), `MINOR` (lỗi giới hạn, không chặn bước hiện tại). Mức độ phải gắn với tác động cụ thể.
-- Task chỉ là `VERIFIED` khi Antigravity đã thực hiện lượt 4, không còn `BLOCKER`/`MAJOR` mở trong phạm vi task, và test cần thiết có bằng chứng. Nếu chưa gọi được agent kia, ghi `AWAITING CHALLENGE` hoặc `AWAITING VERIFICATION`. Nếu cần quyết định của user hoặc môi trường kiểm tra chưa có, ghi `BLOCKED`/`NOT RUN`; không dùng `VERIFIED`.
-- Báo cáo review có thể nêu rủi ro còn lại và `MINOR` được hoãn với lý do; không che giấu chúng bằng trạng thái tổng hợp.
+- Task chỉ là `VERIFIED` khi Antigravity đã thực hiện lượt 4, **mọi finding** trong lượt đó đã đóng, mọi sửa đổi 設計書 đã được xác minh và các lệnh kiểm tra bắt buộc do coordinator chạy có exit code 0. Antigravity còn phải xem xét độ phù hợp của các lệnh test với acceptance criteria; exit code 0 của lệnh không đủ chứng minh coverage. Nếu chưa gọi được agent kia, ghi `AWAITING CHALLENGE` hoặc `AWAITING VERIFICATION`. Nếu cần quyết định của user hoặc môi trường kiểm tra chưa có, ghi `BLOCKED`/`NOT RUN`; không dùng `VERIFIED`.
+- Báo cáo review nêu rủi ro còn lại. Muốn hoãn `MINOR` thì mở một task riêng có quyết định/phạm vi rõ; run hiện tại không tự bỏ finding đó.
 
 ## Khi nào hỏi người dùng
 
@@ -34,3 +42,5 @@ Hai agent tự giải quyết bất đồng kỹ thuật bằng kiểm tra sourc
 ## An toàn workspace
 
 Giữ nguyên thay đổi có sẵn; backup trước chỉnh sửa rộng/config; không xóa hoặc reset để làm sạch diff. Mỗi task dùng **một worktree, một nhánh**; Codex và Antigravity dùng chung worktree theo thứ tự, không chạy song song. Chỉ Codex sửa code trong chu trình này. Không commit, push, merge hoặc deploy tự động. Ghi rõ nếu bước kiểm tra phụ thuộc thiết bị, Supabase, AI provider hoặc AWS chưa chạy.
+
+Trước run, khai báo `--allow-path` cho file/thư mục được phép sửa và `--check-command` cho phép kiểm tra đúng acceptance criteria. Coordinator lưu baseline, chặn sửa file quy tắc/điều phối và đường dẫn ngoài phạm vi, chạy lại check độc lập trước `VERIFIED`. Các file handoff/review do coordinator quản lý. Run `ERROR` chỉ được kiểm tra thủ công rồi mở task mới; không dùng `--resume-run` để vượt lỗi guard. Skill là công cụ làm việc theo từng task, không phải nguồn quyền hay ngoại lệ cho các chốt này.
