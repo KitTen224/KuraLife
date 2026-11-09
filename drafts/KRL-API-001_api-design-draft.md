@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - decision complete; external verification pending
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -284,6 +284,7 @@ Dùng khi User mở rộng Payment area. Response phải giữ từng record ri�
 | `pages[]` | image[] | Yes | 1-10 ảnh, giữ đúng thứ tự gửi lên. |
 | `explanation_language` | enum | Yes | `ja_simple`, `vi`, `my`, `ne`, `id`, `km`. |
 | `quality_warning_acknowledged` | boolean | Conditional | Bắt buộc `true` nếu có Quality `注意`. |
+| `privacy_review_status` | enum | Yes | Chỉ `confirmed` mới được gọi Provider; `required/blocked` bị từ chối trước enqueue. `PROPOSED`. |
 | `client_batch_id` | string | Yes | ID tạm để chống gửi trùng. |
 
 **Precondition**
@@ -294,6 +295,7 @@ Dùng khi User mở rộng Payment area. Response phải giữ từng record ri�
 - Backend kiểm tra quota trước khi enqueue job; Mobile không được tự quyết định quota.
 - User chỉ có tối đa `5` lần gọi Gemini/ngày theo Japan time. Một lần gọi provider thành công hoặc thất bại sau khi đã gửi request đều tính là một lần.
 - Nếu quota hết, trả `429 AI_DAILY_LIMIT_REACHED` và không gửi request đến Gemini.
+- Backend phải tự kiểm tra lại `privacy_review_status`; flag từ Mobile không phải security boundary. `required/blocked` trả `PRIVACY_REVIEW_REQUIRED/PRIVACY_BLOCKED`, không enqueue và không trừ quota.
 
 **Output**: `202 Accepted` với `analysis_session_id`, `status: analyzing`, `page_count`, `retry_count: 0`, `quota_remaining`.
 
@@ -562,6 +564,7 @@ Chi tiết xóa ngay, backup, log retention và cascade phải chờ `KRL-DATA-0
 - Response không trả dữ liệu của User khác.
 - Gemini API key, Supabase service credential và secret của backend chỉ nằm trong secret/env của server.
 - Development không dùng dữ liệu PII thật; production chỉ bật sau privacy gate ở mục 6.4.4.
+- Privacy Review trước `API-DOC-001` là gate UX/contract đề xuất; owner check, private storage và purge vẫn bắt buộc. Detector, masking và block scope còn `TBD` trong `KRL-SEC-001`.
 
 ### 8.2 Ranh giới transaction
 
@@ -625,6 +628,8 @@ Phần còn lại không phải là khoảng trống thiết kế; đó là vi�
 - [ ] Các mục xác minh còn lại đã được chuyển sang Data/AI/Architecture/Test document phù hợp.
 
 ## 11. 改訂履歴
+
+| 0.3 | 2026/11/06 | Bổ sung Privacy Review status, Backend revalidation và rejection trước Provider; detector/masking/block vẫn `PROPOSED/TBD`. |
 
 | Version | Date | Nội dung |
 |---|---|---|

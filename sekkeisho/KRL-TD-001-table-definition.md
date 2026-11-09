@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.7
+version: 0.8
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.7 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -91,7 +91,7 @@ Master tableにすることで、新しいCategory/Importanceを追加してもT
 
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
-| `analysis_sessions` | `id uuid`, `user_id`, `status`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at timestamptz NOT NULL`, timestamps | FK User CASCADE。Statusは`queued/analyzing/result/error/cancelled/expired`。`expires_at`は作成時刻+5分で固定。`translation_object_key`は翻訳を要求した後だけ使うPrivate Transient Object参照。Terminal中はObject削除確認まで参照Keyを保持する。 |
+| `analysis_sessions` | `id uuid`, `user_id`, `status`, `privacy_review_status varchar(16)`, `redaction_applied boolean`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at timestamptz NOT NULL`, timestamps | FK User CASCADE。`privacy_review_status`は`required/confirmed/blocked`、`redaction_applied`はDefault `false`。Privacy metadataはTransientでSessionと同じ5分Purge対象。Statusは`queued/analyzing/result/error/cancelled/expired`。 |
 | `analysis_pages` | `id uuid`, `analysis_session_id`, `page_no`, `temporary_object_key`, `quality_status`, `expires_at`, `created_at` | FK Session CASCADE、UNIQUE `session_id + page_no`、pageは1-10。 |
 | `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `source_page_no`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。 |
 
@@ -137,7 +137,7 @@ users
 |---|---|---|
 | `users` | UNIQUE `email_normalized` | Account重複防止 |
 | `user_profiles` | `display_name IS NULL OR btrim(display_name) <> ''` | 任意Nameの空白だけを保存せず、APIで空欄をNULLに統一 |
-| `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `(expires_at, status)` | 二重AI、入力不整合とServer側期限Purge漏れを防止。期限後のAPI/JobはDB行の残存に関係なく拒否する |
+| `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、Privacy CHECK（`required/confirmed/blocked`）、`redaction_applied NOT NULL DEFAULT false`、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `(expires_at, status)` | Privacy Review未確認のProvider送信、二重AI、入力不整合とServer側期限Purge漏れを防止。期限後のAPI/JobはDB行の残存に関係なく拒否する |
 | `analysis_pages` | UNIQUE `analysis_session_id + page_no` | Page順を保持 |
 | `analysis_candidates` | UNIQUE `analysis_session_id + candidate_key` | Candidate重複防止 |
 | `todos` | `(user_id, status_code, due_at)` | List/Dashboard検索 |
@@ -190,6 +190,8 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 - LogにPassword、Token、API key、Raw image、Raw prompt、PIIを出力しない。
 - DevelopmentはMockまたは匿名化Documentを使用し、Gemini Free Tierで実際の個人情報を処理しない。
 - RLSはDefense-in-depth、Laravel Authorizationを主なSecurity boundaryとする。
+- `privacy_review_status`と`redaction_applied`はTransient metadataとして扱い、Raw PII、Detection coordinates、Raw prompt/provider responseをColumnやLogに保存しない。MobileのFlagだけを信頼せずBackendで再検証する。
+- `FR-SEC-001`のPrivacy Review statusは`analysis_sessions`へだけ保存し、ToDo/PaymentのDurable recordへ自動コピーしない。
 
 ## 10. 次の確認事項
 
@@ -199,6 +201,7 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 | 2 | Queue、Cache、Purge Scheduler、Backupの実装方式 | `KRL-INF-001`。TopologyはB6で定義、具体Parameterは`TBD`。 |
 | 3 | Backup restore、Cascade delete、QuotaのTest | `KRL-TS-001` |
 | 4 | FCM/APNs credential provisioning・rotationと実機疎通 | Operation / Device test。Provider、SDK、FCM Message IDの意味はB5で定義済み。 |
+| 5 | Privacy detector、Masking、Block/Warning、Consent、Audit metadata retention | `KRL-SEC-001`。現時点は`PROPOSED/TBD`。 |
 
 ## 11. チェックリスト
 
@@ -211,6 +214,8 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 - [ ] Candidate、Quota、NotificationがAPI Flowと追跡できる。
 - [ ] 09:00 JSTの予定をUTC保存し、Device別のUnique/状態/最大3試行を検証できる。
 - [ ] Migration順、Deferred FK、Indexを実装できる。
+- [ ] `analysis_sessions`のPrivacy metadataがTransient/Purge対象である。
+- [ ] Raw PII、Detection coordinates、Raw prompt/provider responseをColumnやLogに保存しない。
 
 ## 12. 改訂履歴
 
@@ -223,3 +228,4 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Record単独操作とSoft Delete時Unlink、ImageのRecord参照、5分View URLを定義。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: Device Token管理、Device別Delivery、FCM受理/Retry/CancelのConstraintを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B6/NEW-04: 5分の固定Session期限、Server側Purge対象Index、Storage削除確認と失敗時の再試行を定義。 |
+| 0.8 | 2026/11/06 | `analysis_sessions`へPrivacy Review status/Masking metadataとCHECKを追加し、Transient/Purge/Backend再検証ルールを同期。 |

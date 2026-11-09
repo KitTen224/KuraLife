@@ -2,7 +2,8 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.7
+version: 0.8
+date: 2026/11/06
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +17,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.7 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -188,13 +189,19 @@ status: Draft - implementation reference
 | `imageQualityState` | Text | OK / 注意 / NG | — |
 | `qualityMessage` | ErrorMessage | 問題箇所 | — |
 | `aiLanguageSelect` | Select | AI説明言語 | ○ |
-| `sendToAiButton` | Button | `SCR-AI-001`へ | — |
+| `privacyReviewBanner` | Banner | Privacy Review required / Sensitive found / Confirmed / Blocked | — |
+| `sensitiveInfoWarning` | Warning | 検出候補と理由。検出結果は安全性の保証ではない。 | — |
+| `redactionPreview` | Image/Text | 実装可能な場合だけ一時的にマスキングPreviewを表示 | — |
+| `privacyConfirmButton` | Checkbox/Button | UserがBatch単位で確認する | ○ |
+| `sendToAiButton` | Button | Privacy confirmed後に`SCR-AI-001`へ | — |
 
-**機能説明:** UserがPage、画像品質およびAI説明言語を確認して送信する。
+**機能説明:** UserがPage、画像品質、Privacy ReviewおよびAI説明言語を確認して送信する。
 
-**処理内容:** Page編集 → Quality確認 → Language選択 → AI送信。`OK`は送信可、`注意`は明示確認後、`NG`は再撮影まで送信不可。
+**処理内容:** Page編集 → Quality確認 → Privacy Review → Language選択 → AI送信。`OK`は送信可、`注意`は明示確認後、`NG`は再撮影まで送信不可。Privacy Reviewが`confirmed`でない場合、送信を開始しない。`sensitive_found`では理由と可能な場合のTransient Previewを示し、`blocked/error`では復帰操作だけを示す。Review UIはBackendのOwner check、Private Storage、Purgeの代替ではない。
 
-**State:** Empty、Quality OK、Quality warning、Quality NG、Language未選択、Sending、Retry。
+**Trace:** `FR-SEC-001` → `KRL-SEC-001` → `KRL-AI-001` / `KRL-API-001`。
+
+**State:** Empty、Quality OK、Quality warning、Quality NG、Privacy review required、Sensitive found、Privacy confirmed、Privacy blocked/error、Language未選択、Sending、Retry。
 
 ### 4.6 画面レイアウト（画面名：AI解析結果確認、画面ID：SCR-AI-001）
 
@@ -292,7 +299,7 @@ status: Draft - implementation reference
 
 **処理内容:** Setting取得 → OS PermissionとApp settingを別表示 → Save。`display_name`は`API-PROFILE-002`で任意に更新・空欄化できる。最初のToDo保存成功後にPermissionを要求し、許可なら`API-NOTIF-003`でDeviceを同期する。拒否・取消なら送信不可の理由と端末設定への案内を表示し、ToDoをBlockしない。App OFFは`API-NOTIF-002`で保存し、未送信Reminderを止める。Logout/Account切替時はDeviceをRevokeする。Rule日数の個別編集UIはMVPに追加しない。
 
-**State:** Loading、Save success/error、Permission unknown/granted/provisional/denied、Device sync error、App OFF、Delete error/success。
+**State:** Loading、Save success/error、Permission unknown/granted/provisional/denied、Device sync error、App OFF、Delete processing/error/success。Account削除のSuccessはTransient/保存Data lifecycleの処理結果を確認してから表示する。
 
 ### 4.10 画面レイアウト（画面名：全文翻訳、画面ID：MOD-AI-001）
 
@@ -373,6 +380,7 @@ status: Draft - implementation reference
 | 5 | Account削除時の完全削除、保持、Backup | Data設計 |
 | 6 | FCM/APNs Native設定とOS別受信/Preview動作 | 実機Test。ChannelとOverdue動作はB5で定義済み。 |
 | 7 | Invoice image表示時の端末Cache/Preview終了動作の実機確認 | Test仕様。Private Storage、保存Lifecycle、5分URLはData/API設計で定義済み。 |
+| 8 | Privacy detector、Masking Preview、My NumberのBlock/Warning、Consent文面、Admin raw document権限 | `KRL-SEC-001`。実装前に`PROPOSED/TBD`を確認する。 |
 
 ## 8. 実装チェックリスト
 
@@ -386,6 +394,8 @@ status: Draft - implementation reference
 - [ ] Permission拒否、AI Error、Save Errorから復帰できる。
 - [ ] Modal Close後に正しいScreenへ戻る。
 - [ ] 長いTextと文字拡大で内容が切れない。
+- [ ] Privacy ReviewのRequired/Sensitive/Confirmed/Blockedが画面上で区別される。
+- [ ] Privacy Previewを永続データやLogへ自動保存しない。
 
 ## 9. 改訂履歴
 
@@ -398,3 +408,4 @@ status: Draft - implementation reference
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Dashboard内のPayment個別操作、未確認月、5分Image URL表示Stateを追加。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: Profileの09:00 JST表示、OS/App/Device状態とPush権限Errorを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B6/NEW-04: Local state破棄とApp Kill時のServer期限Purgeを区別。 |
+| 0.8 | 2026/11/06 | `SCR-DOC-002`へPrivacy ReviewのComponent、State、送信GateとAccount deletionのLifecycle表示を追加。Detector・Masking・Block範囲は`PROPOSED/TBD`。 |

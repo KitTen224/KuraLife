@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.1
+version: 0.2
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - review required
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.1 |
+| バージョン | 0.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -158,7 +158,9 @@ Unique: `user_id + rule_code + lead_days`. Seed `deadline_reminder/3` and `deadl
 | 6 | `page_count` | smallint | No | `0` | `1..10` after upload |
 | 7 | `last_error_code` | varchar(64) | Yes | NULL | No raw provider response |
 | 8 | `expires_at` | timestamptz | No | — | Purge target |
-| 9 | `created_at`, `updated_at` | timestamptz | No | `now()` | — |
+| 9 | `privacy_review_status` | varchar(16) | No | `required` | CHECK `required/confirmed/blocked`; chỉ `confirmed` mới được Provider request |
+| 10 | `redaction_applied` | boolean | No | `false` | Chỉ đánh dấu nếu masking thực sự được áp dụng; purge cùng session |
+| 11 | `created_at`, `updated_at` | timestamptz | No | `now()` | — |
 
 Partial unique index: one `status='analyzing'` session per User. Purge hard delete after expiry.
 
@@ -430,9 +432,11 @@ Không tạo unique `user_id + billing_month + category_code`, vì một tháng 
 | 2 | Queue/cache driver và purge scheduler thực tế | `KRL-ADR-001` |
 | 3 | Backup restore test và thời gian retention cuối | `KRL-TS-001` |
 | 4 | Push provider message ID và secret rotation | Notification/Operation |
+| 5 | Privacy detector, masking, block/warning, consent và audit retention | `KRL-SEC-001`; hiện là `PROPOSED/TBD` |
 
 ## 12. 改訂履歴
 
 | Version | Date | Nội dung |
 |---|---|---|
 | 0.1 | 2026/10/30 | Bản thảo physical PostgreSQL table definition, constraint, index, seed và migration order. |
+| 0.2 | 2026/11/06 | Thêm `privacy_review_status` và `redaction_applied` vào `analysis_sessions`, cùng CHECK/Purge rules; detector/block scope vẫn `PROPOSED/TBD`. |

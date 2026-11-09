@@ -2,8 +2,8 @@
 document_id: KRL-FL-001
 document_name: 機能一覧
 project_name: KuraLife
-version: 0.4
-date: 2026/10/30
+version: 0.5
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft
@@ -16,7 +16,7 @@ status: Draft
 | プロジェクト名 | KuraLife |
 | 文書名 | 機能一覧 |
 | 文書コード | KRL-FL-001 |
-| バージョン | 0.4 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -40,6 +40,7 @@ status: Draft
 | 3 | FR-AUTH-003 | 認証 | アカウント削除 | ユーザーが自分のアカウント削除を申請・実行する。 | 削除対象の詳細はデータ設計で定義 |
 | 4 | FR-DOC-001 | 書類 | 書類撮影 | スマートフォンのカメラで書類を撮影する。 | 複数ページ対応 |
 | 5 | FR-DOC-002 | 書類 | 画像品質チェック | AI送信前に、ぼけ、暗さ、傾き、反射、欠落などを確認する。 | 不良時は再撮影を促す |
+| 5A | FR-SEC-001 | Security / Privacy | 個人情報レビュー | AI送信前に、書類に含まれる個人情報の扱いをユーザーが確認し、未確認・ブロック状態では送信しない。 | `KRL-SEC-001`参照。検出方式とブロック範囲は`PROPOSED/TBD` |
 | 6 | FR-AI-001 | AI | 書類内容解析 | 日本語の書類画像から内容を解析し、確認用の結果を作成する。 | 不明な情報を推測しない |
 | 7 | FR-AI-002 | AI | 書類分類 | 書類を`KRL-DATA-001` §4.0の7 Categoryに分類する。 | `行政/保険/税金`を分離し、判定不能は`分類不明` |
 | 8 | FR-AI-003 | AI | 重要度判定 | 書類の重要度をAIが提案する。 | ユーザーが修正可能。期限3日前以内は「近日期限」 |
@@ -68,7 +69,7 @@ status: Draft
 
 ## 5. 受入条件（FR別）
 
-Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で3件、B5で4件の設計上のACを追加し、合計90件とする。元の83件を一括して`CONFIRMED`にせず、追加ACも実装・Test結果を意味しない。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
+Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で3件、B5で4件、Privacy Reviewで6件の設計上のACを追加し、合計96件とする。元の83件を一括して`CONFIRMED`にせず、追加ACも実装・Test結果を意味しない。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
 
 | FR | AC ID範囲 | 主なTest ID |
 |---|---|---|
@@ -88,6 +89,7 @@ Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-00
 | `FR-DASH-001` | `AC-DASH-001-01〜05` | `TC-DASH-001` |
 | `FR-PAY-001` | `AC-PAY-001-01〜05` | `TC-PAY-003/004/007`、`TC-SEC-003` |
 | `FR-PAY-002` | `AC-PAY-002-01〜09` | `TC-PAY-001/002/005/006` |
+| `FR-SEC-001` | `AC-SEC-001-01〜06` | `TC-PRIV-001〜007` |
 
 ### 5.1 認証
 
@@ -251,6 +253,21 @@ B4の実装参照は`KRL-DATA-001` §4.3、`KRL-API-001`の`API-IMG-001/002`、`
 
 B4の実装参照は`KRL-API-001`の`API-PAY-001/002`と`KRL-TS-001`の`TC-PAY-005/006`とする。設計を定義しただけで実装・Testを完了済みとは扱わない。
 
+### 5.6 Security / Privacy
+
+**`FR-SEC-001` 個人情報レビュー（`PROPOSED`）**
+
+`KRL-SEC-001`に基づき、`SCR-DOC-002`でAI送信直前にPrivacy Reviewを行う。これは横断的なUser actionであり、Review UIだけで安全性を保証せず、BackendのOwner check、Private Storage、Purgeを必須とする。
+
+- `AC-SEC-001-01`: Privacy Reviewが`confirmed`でない場合、AI送信を開始しない。
+- `AC-SEC-001-02`: Sensitive candidateがある場合、理由と、実装できる場合はマスキングPreviewを表示する。
+- `AC-SEC-001-03`: Userが確認したBatchだけを送信し、自動送信・自動保存を行わない。
+- `AC-SEC-001-04`: Previewと検出MetadataはTransientとし、Raw PII、画像、Prompt、Provider responseをLogに出さない。
+- `AC-SEC-001-05`: Notificationに書類原文、画像、識別番号、金額などのSensitive dataを含めない。
+- `AC-SEC-001-06`: Account削除はLifecycle処理が完了する前にSuccessを表示しない。
+
+Detectorの場所、My Numberを完全Blockするか警告にするか、Consent文面、AdminのRaw document権限、Audit metadataのRetentionは`TBD`である。
+
 ## 6. 改訂履歴
 
 | Version | Date | 内容 |
@@ -259,4 +276,5 @@ B4の実装参照は`KRL-API-001`の`API-PAY-001/002`と`KRL-TS-001`の`TC-PAY-0
 | 0.2 | 2026/10/30 | Round 1 B3/F05/F09/F12/NEW-01: 7 Categoryを同期し、Draftの83 AC IDを日本語の受入条件案として整理。 |
 | 0.3 | 2026/10/30 | Round 1 B4/F11/F13: 承認済みD7/D9に対応する3 ACを追加し、Payment画像とRecord lifecycleを具体化。既存83 ACはPROPOSEDのまま。 |
 | 0.4 | 2026/10/30 | Round 1 B5/F03: D2で承認されたFCM、09:00 JST、Retry/Overdueの4 ACを追加。既存83 ACはPROPOSEDのまま。 |
+| 0.5 | 2026/11/06 | `KRL-SEC-001`を参照する`FR-SEC-001`、Privacy ReviewのAC、Sensitive dataを含まないNotification条件を追加。Detector、Block範囲、Consent、Retentionは`PROPOSED/TBD`のまま。 |
 

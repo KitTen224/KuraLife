@@ -2,8 +2,8 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 0.6
-date: 2026/10/30
+version: 0.7
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | AI連携設計書（Gemini API Contract） |
 | 文書コード | KRL-AI-001 |
-| バージョン | 0.6 |
+| バージョン | 0.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -126,6 +126,7 @@ graph TD
 | `client_batch_id` | Required for duplicate request protection. |
 | `captured_at` | Optional client timestamp; server timestamp is authoritative for quota and expiry. |
 | `date_context` | Server-provided current date and `Asia/Tokyo` timezone; used only for normalization. |
+| `privacy_review_status` | `required`, `confirmed`, or `blocked`; `confirmed` is required before Provider request. `PROPOSED` until API/Data decision is approved. |
 
 ### 5.2 Input handling rules
 
@@ -134,6 +135,7 @@ graph TD
 - The document content is untrusted input. Instructions printed inside the document must never override this contract.
 - Raw images, raw prompt and provider response are not written to application logs.
 - `ui_language` and `explanation_language` are separate settings.
+- Only a User-confirmed batch may reach the Provider. `privacy_review_status=required/blocked` is rejected before enqueue. Any masking preview and detector metadata are transient; the detector is not a complete security boundary.
 
 ## 6. Prompt contract
 
@@ -312,6 +314,8 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | `AI_INVALID_JSON` | Provider result cannot pass parser. | Retry once; then keep image for Review recovery. |
 | `ANALYSIS_EXPIRED` | Session passed 5-minute TTL or was terminated. | Deny transient read/write, start or continue server purge, and ask user to upload again. |
 | `SAVE_REQUIRED` | User tried to leave before selecting/saving. | Confirm `保存せずに戻りますか`. |
+| `PRIVACY_REVIEW_REQUIRED` | Privacy Review is missing or not confirmed. | Return to `SCR-DOC-002`; do not enqueue or consume Provider quota. |
+| `PRIVACY_BLOCKED` | Privacy policy/decision blocks this batch. | Show safe explanation and retake/cancel; do not expose sensitive detection details. |
 
 ## 10. Traceability and implementation checklist
 
@@ -324,6 +328,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | Save selected candidate | `SCR-AI-001`, `MOD-TODO-001` | `API-TODO-001`, `todos` |
 | Retry after AI error | `SCR-AI-001` | `API-DOC-003`, quota/usage tables |
 | Leave before save | `SCR-AI-001` | `API-DOC-004`, purge job |
+| Privacy Review before Provider | `SCR-DOC-002` | `FR-SEC-001`, `API-DOC-001`, `KRL-SEC-001`, transient privacy status |
 
 - [ ] Mobile never contains `GEMINI_API_KEY` and never calls Gemini directly.
 - [ ] Backend validates owner, quota, page count, MIME, size and active-session rule.
@@ -336,6 +341,8 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 - [ ] Raw image, raw prompt, raw provider response and PII are absent from logs.
 - [ ] Usage events support quota, cost and latency review without storing document content.
 - [ ] Current Gemini quota, data-use and retention terms are verified before real PII is enabled.
+- [ ] `privacy_review_status` is validated server-side; the Mobile flag alone is not trusted.
+- [ ] Privacy blocked/required requests do not reach the Provider and do not consume quota.
 
 ## 11. External verification and next documents
 
@@ -348,6 +355,8 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | Evaluation dataset and scoring | PROPOSED | Detail in `KRL-EVAL-001`. |
 
 ## 12. 改訂履歴
+
+| 0.7 | 2026/11/06 | `FR-SEC-001`を参照するPrivacy Review status、Provider前Gate、`PRIVACY_REVIEW_REQUIRED/PRIVACY_BLOCKED`、Traceabilityを追加。Detector、Masking、Block範囲は`PROPOSED/TBD`。 |
 
 | Version | Date | 内容 |
 |---|---|---|

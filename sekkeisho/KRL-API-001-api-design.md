@@ -2,8 +2,8 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.8
-date: 2026/10/30
+version: 0.9
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.8 |
+| バージョン | 0.9 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -225,6 +225,7 @@ Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存し
 | `pages[]` | 1-10ページ、順序を維持する。JPEG/PNG、5 MB/page、30 MB/batch以内。 |
 | `explanation_language` | `ja_simple`、`vi`、`my`、`ne`、`id`、`km`。 |
 | `quality_warning_acknowledged` | Quality `注意`の場合だけ`true`。Quality `NG`は送信不可。 |
+| `privacy_review_status` | `confirmed`のみ受付。`required`/`blocked`は`PRIVACY_REVIEW_REQUIRED`または`PRIVACY_BLOCKED`としてProvider前に拒否。`PROPOSED`。 |
 | `client_batch_id` | 二重送信防止用ID。 |
 
 Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_count: 0`、`quota_remaining`を返す。Queue jobが開始した時に`analyzing`へ遷移する。
@@ -238,6 +239,7 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 - GeminiのRaw JSONはMobileへ返さず、KuraLifeの内部schemaに変換する。
 - Laravel queueで非同期処理し、Provider timeoutは60秒、Analysis sessionは5分でExpiredにする。
 - 同じUserの処理中Analysisは1件だけ。2件目は`409 ANALYSIS_ALREADY_RUNNING`。
+- `privacy_review_status`はBackendが再検証する。Mobileの表示やFlagだけを信頼せず、Privacy Review未確認BatchをQueue/Providerへ渡さない。検出・Masking PreviewはTransientで、Security boundaryはOwner check、Private Storage、Purgeとする。
 
 #### API-DOC-002 / 003 / 004
 
@@ -366,6 +368,7 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 - Gemini Usage logは日付、User reference、model、page数、status、duration等だけを30日保持し、画像、Raw promptおよびPIIを保存しない。
 - Transient imageとAI resultはCancel、Logout、Session expired、Background 5分超過またはExpired時にアクセス停止し、`JOB-ANL-PURGE-001`でObjectとmetadataを削除する。Mobileが停止してもServer期限Jobが実行する。
 - Account削除時は関連ToDoとInvoice imageも削除し、Public URLを作成しない。
+- AI送信前は`FR-SEC-001`のPrivacy Reviewを通過し、User確認済みBatchだけをProviderへ渡す。My Numberの完全Block/Warning、Detector位置、Consent文面およびAudit metadata retentionは`KRL-SEC-001`で`PROPOSED/TBD`。
 
 ## 9. Traceability
 
@@ -379,6 +382,7 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 | Profile / Delete | `API-PROFILE-*`、`API-NOTIF-*`、`API-ACCOUNT-001` | Permission拒否でも主要機能をBlockしない。 |
 | Payment / Image view | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002` | Record IDごとに操作し、画像URLはOwner確認後に要求時だけ発行する。 |
 | Deadline / Notification | `API-NOTIF-001`～`004`、`JOB-NOTIF-001/002` | `FR-NOT-001`の3日前/1日前・09:00 JST、Device別送信、Retry/Cancelを追跡する。 |
+| Privacy Review → AI | `API-DOC-001`、`API-DOC-002` | `FR-SEC-001`、`KRL-SEC-001`、Transient privacy status、未確認/BlockのProvider前拒否。 |
 
 ## 10. 実装前の確認事項
 
@@ -403,6 +407,8 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 - [ ] API Error、Usage logおよびDeletion処理をTest仕様へ追跡できる。
 
 ## 12. 改訂履歴
+
+| 0.9 | 2026/11/06 | `FR-SEC-001`を参照するPrivacy Review request、Backend再検証、Provider前拒否、Privacy traceabilityを追加。検出・Masking・Block範囲は`PROPOSED/TBD`。 |
 
 | Version | Date | 内容 |
 |---|---|---|

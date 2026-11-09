@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.1
+version: 0.2
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - review required
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.1 |
+| バージョン | 0.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -333,6 +333,7 @@ Cancel / Logout / Session expired / Background > 5 min -> Purge
 ```
 
 - `AnalysisSession`, `AnalysisPage`, `AnalysisCandidate` không phải dữ liệu lâu dài.
+- `AnalysisSession` có metadata transient `privacy_review_status` (`required/confirmed/blocked`) và `redaction_applied`; phải purge cùng Session. Không lưu raw PII, raw label hoặc detection coordinates lâu dài.
 - Khi User Save một Candidate, chỉ ToDo và Payment record cần thiết được tạo durable.
 - Khi AI Error lần hai, giữ ảnh tạm để Review; không Retry lần ba.
 - Purge job phải xóa metadata, temporary object và queue payload liên quan.
@@ -361,6 +362,7 @@ Cancel / Logout / Session expired / Background > 5 min -> Purge
 - PII, raw image, raw prompt và Provider response không ghi vào application log.
 - Development dùng Mock/anonymized document; không dùng dữ liệu cá nhân thật với Gemini Free Tier.
 - RLS hoặc DB policy được dùng như defense-in-depth nếu không xung đột với Laravel service role; API vẫn là security boundary chính.
+- Privacy Review chỉ là UX/contract gate; owner check, private storage và purge vẫn bắt buộc. Detector, masking, block/warning và audit retention là `PROPOSED/TBD` trong `KRL-SEC-001`.
 
 ## 9. Index và khả năng mở rộng
 

@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -142,6 +142,12 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 | 6 | Register button | `registerButton` | Button | — | `FR-AUTH-001` |
 | 7 | Login link | `loginLink` | Button | — | Sang `SCR-AUTH-002` |
 
+#### Privacy Review追加部品
+
+| 8 | Privacy review | `privacyReviewBanner` / `sensitiveInfoWarning` | Banner/Warning | — | Required、Sensitive found、Confirmed、Blockedを区別 |
+| 9 | Masking preview | `redactionPreview` | Image/Text | — | 可能な場合だけTransient表示。安全性を保証しない |
+| 10 | Privacy confirmation | `privacyConfirmButton` | Checkbox/Button | ○ | Batch単位の明示確認 |
+
 #### 機能説明
 
 - **利用者:** User chưa có account.
@@ -264,7 +270,7 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 #### 機能説明
 
 - **利用者:** User vừa chụp giấy tờ.
-- **概要:** Kiểm tra page, chất lượng và ngôn ngữ giải thích trước khi gửi AI.
+- **概要:** Kiểm tra page, chất lượng, Privacy Review và ngôn ngữ giải thích trước khi gửi AI.
 
 #### 処理内容
 
@@ -272,7 +278,8 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 2. User có thể reorder, delete hoặc retake.
 3. Quality `OK` cho phép Send; `注意` cần user xác nhận; `NG` chặn Send.
 4. Nếu chưa chọn AI language, Send disabled và đưa focus về selector.
-5. Bấm `sendToAiButton` hiển thị Sending rồi chuyển `SCR-AI-001`.
+5. Privacy Review phải ở trạng thái `confirmed`; `required`, `sensitive_found` chưa xác nhận hoặc `blocked/error` đều không được gửi.
+6. Bấm `sendToAiButton` hiển thị Sending rồi chuyển `SCR-AI-001`.
 
 ### 5.6 `UL-006` — `SCR-AI-001` AI解析結果確認
 
@@ -499,6 +506,7 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 - [ ] Component ID trong wireframe, bảng và xử lý không mâu thuẫn.
 - [ ] Error, Empty, Loading, Permission quan trọng đã được mô tả.
 - [ ] Không biến AI result hoặc Candidate thành dữ liệu đã lưu khi User chưa xác nhận.
+- [ ] Privacy Review được kiểm tra trước AI; preview/metadata nhạy cảm không tự động lưu dài hạn hoặc ghi log.
 
 ## 10. Lịch sử bản thảo
 
@@ -506,3 +514,4 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 |---|---|---|
 | 0.1 | 2026/10/30 | Bản thảo đầu tiên theo layout wireframe riêng. |
 | 0.2 | 2026/10/30 | Chuyển cấu trúc theo `基本設計書(Android)`: 項目説明、機能説明、処理内容; giữ header KuraLife riêng. |
+| 0.3 | 2026/11/06 | Bổ sung Privacy Review vào `SCR-DOC-002`, thêm component/state và gate gửi AI; phạm vi detector/masking/block vẫn `PROPOSED/TBD`. |

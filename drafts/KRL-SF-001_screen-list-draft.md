@@ -2,7 +2,7 @@
 document_id: KRL-SF-001
 title: KuraLife - Bản nháp danh sách màn hình
 status: DRAFT
-version: 0.1
+version: 0.2
 date: 2026-10-28
 language: Vietnamese
 source: KRL-FL-001 và các quyết định giao diện của nhóm
@@ -39,7 +39,7 @@ Nguồn yêu cầu chức năng là [KRL-FL-001](../sekkeisho/KRL-FL-001-functio
 | `SCR-AUTH-002` | ログイン | Đăng nhập | Screen | Đăng nhập và tạo phiên truy cập. | `FR-AUTH-002` | Đăng nhập thành công -> `SCR-HOME-001`; đi tới `SCR-AUTH-001` | Sai thông tin, loading, network error, session expired | `CONFIRMED` |
 | `SCR-HOME-001` | ダッシュボード | Dashboard | Screen | Hiển thị ToDo, deadline, notification và lịch sử thanh toán theo tháng. | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-002` | Sau đăng nhập; mở chụp giấy tờ, ToDo, Profile; payment nằm trong cùng Screen | Loading, ToDo empty, payment empty, overdue, completed, notification error | `CONFIRMED` |
 | `SCR-DOC-001` | 書類撮影 | Chụp giấy tờ | Screen | Chụp giấy tờ một hoặc nhiều trang bằng camera. | `FR-DOC-001` | `SCR-HOME-001` -> `SCR-DOC-002`; hủy -> Dashboard | Camera permission, permission denied, camera unavailable, capturing, page count | `CONFIRMED` |
-| `SCR-DOC-002` | 撮影画像確認 | Xem lại và kiểm tra ảnh | Screen | Xem thứ tự trang, xóa/chụp lại từng trang, kiểm tra chất lượng ảnh và chọn ngôn ngữ AI ngay trước nút gửi. | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004` | `SCR-DOC-001` -> chọn ngôn ngữ inline -> gửi -> `SCR-AI-001`; quay lại chụp | Empty page, reorder, delete, retake, quality warning, retry | `CONFIRMED` |
+| `SCR-DOC-002` | 撮影画像確認 | Xem lại, kiểm tra ảnh và Privacy Review | Screen | Xem thứ tự trang, xóa/chụp lại, kiểm tra chất lượng, rà soát thông tin cá nhân và chọn ngôn ngữ AI trước khi gửi. | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004`, `FR-SEC-001` | `SCR-DOC-001` -> Privacy Review -> chọn ngôn ngữ -> gửi -> `SCR-AI-001`; quay lại chụp | Empty page, reorder, delete, retake, quality warning, privacy required/sensitive/blocked, retry | `CONFIRMED` về flow hiện tại; Privacy UI `PROPOSED` |
 | `SCR-AI-001` | AI解析結果 | Kết quả phân tích AI | Screen (same flow) | Trang mở rộng sau khi gửi từ `SCR-DOC-002`, hiển thị loại giấy tờ, mức độ quan trọng, giải thích và các task candidate. | `FR-AI-001` đến `FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> trang mở rộng `SCR-AI-001` -> Modal dịch hoặc xác nhận ToDo; không có navigation entry riêng | Analyzing, partial result, `分類不明`, giá trị chưa xác nhận, provider error, retry | `CONFIRMED` về cùng flow; chi tiết UI `PROPOSED` |
 | `SCR-TODO-001` | ToDo一覧 | Danh sách ToDo | Screen | Xem ToDo chưa hoàn thành, sắp đến hạn, quá hạn, đã hoàn thành và lịch sử. | `FR-TODO-002` | Dashboard -> danh sách -> `MOD-TODO-001`; quay lại Dashboard | Loading, empty, overdue, completed, filter result | `PROPOSED` |
 | `SCR-PROFILE-001` | プロフィール | Profile | Screen | Quản lý tài khoản, cài đặt notification và các thiết lập người dùng. | `FR-AUTH-003`, `FR-NOT-001` | Dashboard -> Profile; xóa tài khoản qua `MOD-AUTH-001` | Loading, save success/error, account deletion error | `CONFIRMED` về vị trí notification; chi tiết Screen còn `PROPOSED` |
@@ -60,6 +60,9 @@ Nguồn yêu cầu chức năng là [KRL-FL-001](../sekkeisho/KRL-FL-001-functio
 | `STATE-DOC-001` | Camera permission | `SCR-DOC-001` | Xin quyền camera; nếu bị từ chối thì hướng dẫn cách thử lại hoặc mở Settings. | `TBD` về nội dung hướng dẫn |
 | `STATE-DOC-002` | Image quality warning | `SCR-DOC-002` | Cảnh báo ảnh mờ, tối, nghiêng, phản sáng hoặc thiếu phần; cho phép chụp lại. | `TBD` về ngưỡng kỹ thuật |
 | `STATE-DOC-003` | Multi-page editing | `SCR-DOC-002` | Hiển thị thứ tự trang và thao tác xóa, chụp lại, sắp xếp. | `CONFIRMED` về khả năng; chi tiết UI `PROPOSED` |
+| `STATE-PRIV-001` | Privacy review required | `SCR-DOC-002` | Yêu cầu người dùng xem cách xử lý thông tin cá nhân trước khi gửi AI. | Review, Back, Cancel | `PROPOSED` |
+| `STATE-PRIV-002` | Sensitive information found | `SCR-DOC-002` | Hiển thị candidate nhạy cảm, lý do và preview masking nếu khả thi. | Preview, Cancel, Continue review | `PROPOSED/TBD` |
+| `STATE-PRIV-003` | Privacy confirmed/blocked | `SCR-DOC-002` | Chỉ cho gửi khi user đã xác nhận; trạng thái blocked/error phải quay lại flow an toàn. | Send, Retry, Retake, Back | `PROPOSED/TBD` |
 | `STATE-AI-001` | AI analyzing | `SCR-AI-001` | AI đang phân tích; không tạo ToDo đã lưu trong state này. | `CONFIRMED` về nguyên tắc |
 | `STATE-AI-002` | Partial/unknown result | `SCR-AI-001`, `MOD-AI-001` | Hiển thị `未確認`, `分類不明` hoặc trạng thái tương đương; yêu cầu người dùng xác nhận. | `CONFIRMED` về nguyên tắc |
 | `STATE-AI-003` | AI timeout/provider error | `SCR-AI-001` | Hiển thị lỗi và hướng retry; không tạo ToDo tự động. | `TBD` về retry và dữ liệu tạm |
@@ -81,6 +84,7 @@ Nguồn yêu cầu chức năng là [KRL-FL-001](../sekkeisho/KRL-FL-001-functio
 | `FR-AI-002` | `SCR-AI-001` | Hiển thị `行政`, `保険`, `税金`, `分類不明` | Covered | — |
 | `FR-AI-003` | `SCR-AI-001`, `MOD-TODO-001` | Hiển thị mức độ, lý do, cho phép sửa | Covered | Quy tắc chi tiết mức độ còn `TBD` |
 | `FR-AI-004` | `SCR-DOC-002`, `SCR-AI-001`, `MOD-AI-001` | Chọn ngôn ngữ inline trước AI, xem giải thích, mở bản dịch đầy đủ | Covered | UI language là thiết lập khác; vị trí UI language còn `TBD` |
+| `FR-SEC-001` | `SCR-DOC-002`, `SCR-PROFILE-001`, `MOD-AUTH-001` | Privacy Review, confirm/block, account deletion lifecycle | Partial | Detector, masking, block scope, consent và retention là `PROPOSED/TBD` trong `KRL-SEC-001` |
 | `FR-AI-005` | `SCR-AI-001`, `MOD-TODO-001` | Hiển thị ToDo candidate, deadline, amount, unknown | Covered | — |
 | `FR-TODO-001` | `SCR-AI-001`, `MOD-TODO-001` | Chọn từng task, sửa, xác nhận, lưu | Covered | — |
 | `FR-TODO-002` | `SCR-HOME-001`, `SCR-TODO-001`, `MOD-TODO-001` | Xem danh sách, chi tiết popup, hoàn thành, lịch sử | Covered | Filter/grouping còn `TBD` |
@@ -125,6 +129,7 @@ Nguồn yêu cầu chức năng là [KRL-FL-001](../sekkeisho/KRL-FL-001-functio
 - Cách hiển thị nhiều payment record cùng tháng/cùng loại trong Dashboard.
 - Vị trí nút lưu ảnh hóa đơn và trạng thái `chưa thanh toán`, `đã thanh toán`, `chưa xác nhận`.
 - Notification channel, notification permission và cách xử lý task quá hạn.
+- Vị trí detector, phạm vi masking/block, consent copy, admin raw-document access và retention của privacy metadata.
 - Quy tắc accessibility và localization cho đoạn dịch dài, popup và bảng nhiều dữ liệu.
 
 ## 9. Vấn đề UX cần chú ý trong User Flow

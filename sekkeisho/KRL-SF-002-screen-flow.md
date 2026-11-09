@@ -2,8 +2,8 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.8
-date: 2026/10/30
+version: 0.9
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.8 |
+| バージョン | 0.9 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -29,7 +29,7 @@ status: Draft - implementation reference
 基本の流れは次のとおりである。
 
 ```text
-Login -> Dashboard -> 書類撮影 -> 画像確認 -> AI解析 -> ToDo確認・保存
+Login -> Dashboard -> 書類撮影 -> 画像確認 -> Privacy Review -> AI解析 -> ToDo確認・保存
 ```
 
 Payment historyはDashboard内、Notification設定はProfile内で扱う。MVPでは独立したPayment Screen、Notification Screen、Welcome Screenを作成しない。
@@ -83,7 +83,9 @@ graph LR
     login -->|"success"| home
     home -->|"read doc"| doc["SCR-DOC-001\nCapture"]
     doc -->|"review"| review["SCR-DOC-002\nReview"]
-    review -->|"send"| ai["SCR-AI-001\nAI result"]
+    review -->|"privacy review"| privacy["Privacy Review\nrequired/confirmed/blocked"]
+    privacy -->|"confirmed"| ai["SCR-AI-001\nAI result"]
+    privacy -.->|"blocked/error"| review
     ai -->|"save"| todo["MOD-TODO-001\nToDo detail"]
     todo -->|"done"| home
     home -->|"manage"| list["SCR-TODO-001\nToDo list"]
@@ -93,8 +95,8 @@ graph LR
 
     classDef userFacing fill:#2E86AB,stroke:#1A3557,color:#fff
     classDef security fill:#EF4444,stroke:#991B1B,color:#fff
-    class launch,home,doc,review,ai,todo,list,profile userFacing
-    class session,login,delete security
+    class launch,home,doc,review,privacy,ai,todo,list,profile userFacing
+    class session,login,delete,privacy security
 ```
 
 ## 5. FLOW-AUTH-001 - 起動・Login
@@ -126,7 +128,8 @@ graph LR
 | 4 | 追加撮影または完了を選ぶ。 | `SCR-DOC-001` | `SCR-DOC-002` |
 | 5 | 順序、削除、再撮影を確認する。 | `SCR-DOC-002` | 同じScreen |
 | 6 | AI説明言語を選ぶ。 | `SCR-DOC-002` | 同じScreen |
-| 7 | AIへ送信する。 | `SCR-DOC-002` | `SCR-AI-001` |
+| 7 | Privacy Reviewを開始し、必要ならSensitive/Masking Previewを確認する。 | `SCR-DOC-002` | 同じScreenのPrivacy state |
+| 8 | Privacy Reviewを`confirmed`にしてAIへ送信する。 | `SCR-DOC-002` | `SCR-AI-001` |
 
 ### 6.2 必須ルール
 
@@ -137,6 +140,9 @@ graph LR
 | Quality `注意` | 問題を表示し、Userが確認した場合だけ送信できる。 |
 | Quality `NG` | 送信できない。問題ページを再撮影する。 |
 | AI説明言語未選択 | 送信できない。送信前に選択する。 |
+| Privacy Review `required` | 送信できない。User確認を求める。 |
+| Sensitive found | 理由と可能な場合のTransient Previewを表示し、未確認なら送信しない。 |
+| Privacy `blocked/error` | Providerへ送信せず、Retry、Retake、CancelまたはBackへ戻す。 |
 | Camera Permission拒否 | Retry、端末Settings案内、Cancelを表示する。 |
 
 ```mermaid
@@ -155,7 +161,9 @@ graph LR
     quality -.->|"NG"| retake["Retake page"]
     retake -.->|"back"| review
     confirm --> language
-    language --> send["Send to AI"]
+    language --> privacy["Privacy Review"]
+    privacy -->|"confirmed"| send["Send to AI"]
+    privacy -.->|"required/sensitive/blocked"| review
 
     classDef userFacing fill:#2E86AB,stroke:#1A3557,color:#fff
     classDef security fill:#EF4444,stroke:#991B1B,color:#fff
@@ -339,7 +347,8 @@ graph LR
 | `SCR-AUTH-001` | Register success | Valid form | `SCR-HOME-001` | Account/Session作成 |
 | `SCR-HOME-001` | 書類読取 | Always | `SCR-DOC-001` | Transient Batch開始 |
 | `SCR-DOC-001` | 撮影完了 | 1-10 pages | `SCR-DOC-002` | ページ順を保持 |
-| `SCR-DOC-002` | Send | Quality valid + language chosen | `SCR-AI-001` | 画像をAIへ送信 |
+| `SCR-DOC-002` | Privacy Review | Quality valid + language chosen | 同Screen state | `required/sensitive/confirmed/blocked`を表示 |
+| `SCR-DOC-002` | Send | Quality valid + language chosen + Privacy confirmed | `SCR-AI-001` | User確認済みBatchだけをAIへ送信 |
 | `SCR-DOC-002` | Quality NG | Detected | 同ScreenのError state | AI送信をBlock |
 | `SCR-AI-001` | 全文翻訳 | Result available | `MOD-AI-001` | 保存なし |
 | `SCR-AI-001` | Candidate編集 | Candidate exists | `MOD-TODO-001` | Draftのみ |
@@ -373,6 +382,7 @@ graph LR
 
 - [ ] Login -> Dashboard -> Capture -> Review -> AI -> ToDo saveが動く。
 - [ ] Permission、Quality NG、AI Error、Network Error、Save Errorから復帰できる。
+- [ ] Privacy Reviewの未確認、Sensitive found、Blocked/ErrorでAI送信が止まり、復帰操作がある。
 - [ ] Userが選択していないCandidateを保存しない。
 - [ ] 不明な期限・金額・Payment confirmationを自動生成しない。
 - [ ] 同月・同種類のPayment recordを統合しない。
@@ -393,3 +403,4 @@ graph LR
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別操作、ToDo削除後の履歴、画像表示URLのOn-demand取得を追加。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST Push、Permission/App設定、期限変更時Cancel、過期のUI表示を同期。 |
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill時にもServerが期限Purgeし、Local破棄と分離することを明記。 |
+| 0.9 | 2026/11/06 | `FR-SEC-001`のPrivacy ReviewをCapture→AIフロー、Mermaid図、必須ルール、遷移表、Checklistへ追加。Detector/Masking/Block範囲は`PROPOSED/TBD`。 |

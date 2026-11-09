@@ -2,8 +2,8 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.5
-date: 2026/10/30
+version: 0.6
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - v0.2 design baseline
@@ -16,7 +16,7 @@ status: Draft - v0.2 design baseline
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面一覧 |
 | 文書コード | KRL-SF-001 |
-| バージョン | 0.5 |
+| バージョン | 0.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -110,7 +110,7 @@ UI表示言語とAI説明言語は別の概念として扱う。
 | `SCR-AUTH-002` | ログイン | Screen | 自分のデータに安全に入れるか | ログインフォーム、登録へのリンク、再試行 | `FR-AUTH-002` | 未ログイン起動 -> `SCR-AUTH-002` -> `SCR-HOME-001` | 認証エラー、Loading、Error、Session expired | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-HOME-001` | ダッシュボード | Screen | 今日、何を先に対応すべきか | 期限超過、近日期限、未完了ToDo、完了件数、月別支払履歴、Record個別編集・削除、請求書画像表示、書類読取ボタン | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-001`, `FR-PAY-002` | Login後、主ナビゲーション、`SCR-DOC-001`、`SCR-TODO-001`、`SCR-PROFILE-001` | Loading、Empty、Overdue、Due soon、Completed、Payment empty/multiple、Edit/Confirm、Image loading/expired/error | `CONFIRMED` / `DESIGN DECISION B4` |
 | `SCR-DOC-001` | 書類撮影 | Screen | 書類を読み取れる状態で撮れるか | カメラプレビュー、撮影、ページ追加、キャンセル | `FR-DOC-001` | Home -> `SCR-DOC-001` -> `SCR-DOC-002` | Permission、Permission denied、Camera error、Capturing、Page count | `CONFIRMED` |
-| `SCR-DOC-002` | 撮影画像確認・送信 | Screen | 送信前に、ページと説明言語を確認できるか | ページ一覧、並び替え、削除、再撮影、品質結果、AI説明言語、送信 | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004` | `SCR-DOC-001` -> `SCR-DOC-002` -> `SCR-AI-001`、戻る -> 撮影 | Empty、Quality OK、Quality warning、Quality NG、Language未選択、Sending、Retry | `CONFIRMED` / `DESIGN DECISION v0.2` |
+| `SCR-DOC-002` | 撮影画像確認・送信 | Screen | 送信前に、ページ、説明言語、個人情報の扱いを確認できるか | ページ一覧、並び替え、削除、再撮影、品質結果、Privacy Review、AI説明言語、送信 | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004`, `FR-SEC-001` | `SCR-DOC-001` -> `SCR-DOC-002` -> Privacy Review -> `SCR-AI-001`、戻る -> 撮影 | Empty、Quality OK、Quality warning、Quality NG、Privacy review required、Sensitive found、Privacy confirmed/blocked、Language未選択、Sending、Retry | `CONFIRMED` / Privacy UI `PROPOSED` |
 | `SCR-AI-001` | AI解析結果確認 | Screen（同一フロー内の拡張ページ） | この書類を理解し、何を保存するか判断できるか | 分類、重要度、説明、原文確認、全文翻訳入口、ToDo候補、保存、確認を終える | `FR-AI-001`〜`FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> `SCR-AI-001`; `MOD-AI-001`、`MOD-TODO-001` | Analyzing、Partial/unknown、分類不明、Provider error、Retry、Candidate 0件、Candidate selection | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-TODO-001` | ToDo一覧 | Screen | 保存したToDoを、どれから対応するか確認できるか | 未完了・近日期限・期限超過・完了履歴、並び替え、絞り込み | `FR-TODO-002` | Home -> ToDo、行選択 -> `MOD-TODO-001` | Loading、Empty、Filter result、Overdue、Completed、Error | `DESIGN DECISION v0.2` |
 | `SCR-PROFILE-001` | プロフィール | Screen | 自分のアカウントと通知動作を管理できるか | アカウント情報、OS権限、App設定、3日前/1日前・09:00 JST、送信不可の理由、アカウント削除 | `FR-AUTH-003`, `FR-NOT-001` | 主ナビゲーション、`MOD-AUTH-001` | Loading、Save success/error、Permission/Device sync error、Delete error/success | `CONFIRMED` / `DESIGN DECISION B5` |
@@ -124,7 +124,7 @@ UI表示言語とAI説明言語は別の概念として扱う。
 |---|---|---|---|
 | `SCR-HOME-001` | 書類を読み取る、または最優先ToDoを開く | ToDo一覧、Profile、支払履歴の月変更 | Dashboardを通知受信箱や支払確定画面と誤認させない。 |
 | `SCR-DOC-001` | 撮影する | キャンセル、撮影ガイド確認 | 撮影しただけでAI送信済みと見せない。 |
-| `SCR-DOC-002` | AIへ送信する | 再撮影、ページ編集、言語変更 | 品質確認前または言語未選択で送信させない。 |
+| `SCR-DOC-002` | Privacy Review完了後にAIへ送信する | 再撮影、ページ編集、Privacy Review、言語変更 | 品質確認前、言語未選択またはPrivacy Review未確認で送信させない。 |
 | `SCR-AI-001` | 選択したToDoを保存する | 全文翻訳、候補編集、戻る | AI候補を保存済みToDoとして表示しない。 |
 | `SCR-TODO-001` | 最優先の未完了ToDoを開く | 並び替え、絞り込み、完了履歴 | `paid_by_user`を外部の支払確認と表示しない。 |
 | `SCR-PROFILE-001` | 通知設定を保存する | アカウント削除 | 通知許可とAI説明言語を同じ設定として扱わない。 |
@@ -180,6 +180,8 @@ UI表示言語とAI説明言語は別の概念として扱う。
 技術的な検出項目と閾値は画像処理の技術検証で決める。画面上は検出結果を「AIが正しく読める保証」ではなく、送信前の注意として表示する。
 
 AI説明言語は送信ボタンの直前に置く。未選択の場合、送信ボタンは押せる状態にせず、選択箇所へフォーカスを戻す。
+
+Privacy Reviewも送信ボタンの前に置く。`required`、`sensitive_found`、`confirmed`、`blocked`を区別し、Review UIを表示しただけで安全な送信済みとは扱わない。検出方式、マスキング範囲、My NumberのBlock/Warningは`KRL-SEC-001`で`PROPOSED/TBD`として管理する。
 
 ### 5.4 `SCR-AI-001` AI解析結果確認
 
@@ -245,6 +247,10 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 | `STATE-DOC-002` | Camera unavailable | `SCR-DOC-001` | カメラが使えないことを表示し、撮影を継続できない状態を明示する。 | Retry、Cancel | `DESIGN DECISION v0.2` |
 | `STATE-DOC-003` | Image quality | `SCR-DOC-002` | `OK`、`注意`、`NG`と問題箇所を表示する。色だけで区別しない。 | Retake、Confirm send | `DESIGN DECISION v0.2` |
 | `STATE-DOC-004` | Multi-page editing | `SCR-DOC-002` | 1〜10ページの順序、追加、削除、再撮影を操作できる。 | 編集完了、Back | `DESIGN DECISION v0.2` |
+| `STATE-PRIV-001` | Privacy review required | `SCR-DOC-002` | AI送信前に個人情報の扱いを確認する必要があることを表示し、送信を保留する。 | Review開始、Back、Cancel | `PROPOSED` |
+| `STATE-PRIV-002` | Sensitive information found | `SCR-DOC-002` | 検出候補の種類と理由を表示し、可能な場合は一時的なマスキングPreviewを示す。 | Preview、Cancel、Review継続 | `PROPOSED/TBD` |
+| `STATE-PRIV-003` | Privacy confirmed | `SCR-DOC-002` | UserがBatch単位で確認したことを表示し、Backendへ確認状態を送る。 | Send、Back | `PROPOSED` |
+| `STATE-PRIV-004` | Privacy blocked / error | `SCR-DOC-002` | BlockまたはPrivacy API Errorを表示し、AIへ送信せず復帰方法を示す。 | Back、Retry、Retake | `PROPOSED/TBD` |
 | `STATE-AI-001` | AI analyzing | `SCR-AI-001` | 解析中であること、送信済みのページ数、Cancelを表示する。 | 完了、Cancel、Timeout | `DESIGN DECISION v0.2` |
 | `STATE-AI-002` | Partial/unknown result | `SCR-AI-001`、`MOD-AI-001` | `未確認`、`分類不明`、`未判定`を明示し、推測値を表示しない。 | 編集、Candidate選択、Retry | `CONFIRMED` |
 | `STATE-AI-003` | AI timeout/provider error | `SCR-AI-001` | AI結果を保存済みと表示せず、同じ画像で1回だけRetryできる。 | Retry、Back、Cancel | `DESIGN DECISION v0.2` |
@@ -335,6 +341,7 @@ SCR-PROFILE-001
 | `FR-AI-002` | `SCR-AI-001` | 7 Categoryと分類不明 | Covered | 分類不明でも結果確認を継続できる。 |
 | `FR-AI-003` | `SCR-AI-001`, `MOD-TODO-001` | 重要度、理由、ユーザー修正 | Covered | `未判定`を安全な状態として表示する。 |
 | `FR-AI-004` | `SCR-DOC-002`, `SCR-AI-001`, `MOD-AI-001` | 送信前言語選択、説明、全文翻訳 | Covered | UI表示言語とAI説明言語を分離。 |
+| `FR-SEC-001` | `SCR-DOC-002`, `SCR-PROFILE-001`, `MOD-AUTH-001` | Privacy Review、確認/Block、Account deletion lifecycle | Partial | Detector、Block範囲、Consent、Retentionは`KRL-SEC-001`で`PROPOSED/TBD`。 |
 | `FR-AI-005` | `SCR-AI-001`, `MOD-TODO-001` | ToDo、期限、金額、未確認値 | Covered | 不明値は推測せず`未確認`。 |
 | `FR-TODO-001` | `SCR-AI-001`, `MOD-TODO-001` | Candidate個別選択、編集、保存 | Covered | 未選択Candidateは保存しない。 |
 | `FR-TODO-002` | `SCR-HOME-001`, `SCR-TODO-001`, `MOD-TODO-001` | 一覧、並び替え、完了、履歴 | Covered | 初期表示は要対応を優先。 |
@@ -400,6 +407,8 @@ SCR-PROFILE-001
 - [ ] Modalを閉じた後に元のScreenとスクロール位置へ戻れる。
 - [ ] 320px相当の幅、長い翻訳、文字拡大、キーボード操作を確認する。
 - [ ] 通知を許可しなくても、ToDo保存・完了・履歴確認が利用できる。
+- [ ] Privacy Review未確認、Sensitive found、Blocked/ErrorでAI送信が止まり、復帰操作がある。
+- [ ] Privacy ReviewをBackendのOwner check、Private Storage、Purgeの代替として扱っていない。
 
 ## 12. 改訂履歴
 
@@ -410,3 +419,4 @@ SCR-PROFILE-001
 | 0.3 | 2026/10/30 | Round 1 B3/F05/F12/NEW-01: 7 Category、Candidate終了時の遷移、表示名の任意性を同期。 |
 | 0.4 | 2026/10/30 | Round 1 B4/F11/F13: Payment行の独立操作、未リンクRecord、5分の画像表示URL取得を同期。 |
 | 0.5 | 2026/10/30 | Round 1 B5/F03: FCM、09:00 JST、OS/App設定の区別と過期のUI警告を同期。 |
+| 0.6 | 2026/11/06 | `FR-SEC-001`と`KRL-SEC-001`を追加し、`SCR-DOC-002`にPrivacy Reviewの状態、送信前Gate、Sensitive/Blockedの復帰を統合。検出・Block範囲は`PROPOSED/TBD`。 |

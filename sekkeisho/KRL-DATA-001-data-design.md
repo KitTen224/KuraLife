@@ -2,8 +2,8 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.7
-date: 2026/10/30
+version: 0.8
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.7 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -101,7 +101,7 @@ User
 
 | Entity | 主な項目 | ルール |
 |---|---|---|
-| AnalysisSession | `analysis_session_id`, `user_id`, `status`, `explanation_language`, `retry_count`, `translation_result_ref`, `expires_at` | `queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`。`expires_at`は作成時刻から5分で固定し、Retry/翻訳で延長しない。Activeは`queued/analyzing`。翻訳RefはUserがModalを開いた後だけ作成する。 |
+| AnalysisSession | `analysis_session_id`, `user_id`, `status`, `privacy_review_status`, `redaction_applied`, `explanation_language`, `retry_count`, `translation_result_ref`, `expires_at` | `privacy_review_status`は`required/confirmed/blocked`のTransient metadata。`redaction_applied`は実際に適用した場合だけ`true`。いずれもSessionと同じ5分LifecycleでPurgeし、Raw PII、検出座標、Raw labelをDurable保存しない。その他は`queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`。 |
 | AnalysisPage | `analysis_page_id`, `analysis_session_id`, `page_no`, `temporary_object_ref`, `quality_status` | 1-10 page、順序を維持。Public URLやDB BLOBを作らない。 |
 | AnalysisCandidate | `candidate_id`, `analysis_session_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `source_page_no`, `save_status`, `saved_todo_id` | `unselected`、`saved`、`discarded`。Session期限または終了時にCandidate行を削除する。SaveされたToDoは独立して保持する。 |
 
@@ -174,6 +174,8 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 
 - Temporary imageは暗号化されたprivate objectとして扱う。
 - Raw document、Raw prompt、Provider responseを長期保存しない。
+- Privacy Review statusとMasking metadataはTransientに限定し、`privacy_review_status=confirmed`をProvider前の必要条件とする。Detectorの場所、Block/Warning範囲、検出座標を残すかは`KRL-SEC-001`の`PROPOSED/TBD`。
+- `FR-SEC-001`のPrivacy Review statusはAnalysisSessionにだけ一時保持し、ToDo/Paymentへ自動伝播させない。
 - QuotaはBackendで管理し、Quality `NG`やProvider送信前のErrorは回数に含めない。
 - Providerへ送信したRequestはSuccess/Errorを問わず1回と数え、Retryも1回と数える。
 
@@ -200,6 +202,7 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 - Invoice imageはprivate bucket、Owner確認後に開く時だけTTL 5分のsigned URLを発行する。URL自体は保存・Log出力しない。
 - LogにPassword、Token、Gemini key、Raw image、Raw prompt、PIIを出力しない。
 - DevelopmentはMockまたは匿名化Documentを使用し、Gemini Free Tierで実際の個人情報を処理しない。
+- Privacy ReviewはUX/contract gateであり、Backend Owner check、Private Storage、Purgeを置き換えない。Notificationには原文、画像、識別番号、金額などのSensitive dataを入れない。
 
 ## 7. 拡張性ルール
 
@@ -229,6 +232,8 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 - [ ] User/JST date単位のAI quota、Account deletion、Backup expiryを管理できる。
 - [ ] Master/child tableによりCategory、Rule、Imageを追加できる。
 - [ ] Logical modelをPhysical table definitionへ変換できる。
+- [ ] AnalysisSessionのPrivacy metadataはTransientで、期限Purgeに含まれる。
+- [ ] Durable dataにRaw PII、検出座標、Raw prompt/provider responseを保存しない。
 
 ## 10. 改訂履歴
 
@@ -241,3 +246,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: PaymentRecordの独立Lifecycle、ToDo Soft Delete時のUnlink、Image行Linkと5分signed URLを定義。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: FCM Device、09:00 JSTのDelivery、Retry/Cancel/OverdueとProvider受理状態を定義。 |
 | 0.7 | 2026/10/30 | Round 1 B6/NEW-04: Client終了に依存しない期限判定、Storage Object先行削除、再試行と保存済みToDo保護を定義。 |
+| 0.8 | 2026/11/06 | AnalysisSessionへPrivacy Review status/Masking metadataのTransient設計を追加し、Data lifecycleとAccess controlを`KRL-SEC-001`と同期。Detector、Block範囲、Retentionは`PROPOSED/TBD`。 |

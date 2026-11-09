@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: Test仕様書
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -58,6 +58,7 @@ Tài liệu này chuyển các quyết định trong Screen Flow, API, AI Contra
 | E2E | React Native screen flow và các nhánh error/recovery. |
 | AI evaluation | Độ đúng extraction, candidate recall, unknown/null và language. |
 | Security/Privacy | Auth, ownership, secret/PII log, private image, deletion. |
+| Privacy Review | Privacy gate trước Provider, masking preview transient, Backend revalidation, log/purge/notification boundary. |
 | NFR | Timeout, size limit, concurrency, response time và retry safety. |
 
 ## Ưu tiên và điều kiện Pass
@@ -67,10 +68,12 @@ Tài liệu này chuyển các quyết định trong Screen Flow, API, AI Contra
 - P2: wording, layout detail, animation và non-critical polish.
 - Test chỉ được đánh `PASS` khi expected result đúng và có evidence. `NOT RUN` không được coi là PASS.
 - AI quality threshold là `PROPOSED` cho school test: valid JSON 100%, không có invented due/amount, explicit date extraction >= 95%, candidate recall >= 90% trên labelled set.
+- Privacy tests `TC-PRIV-001` đến `TC-PRIV-007` phải ở `NOT RUN` cho đến khi detector, masking, block/warning, consent và admin access được chốt; không gọi `NOT RUN` là `PASS`.
 
 ## Điểm cần tiếp tục xác minh
 
 - Model Gemini cụ thể và provider terms hiện hành: `TBD`, kiểm tra trước school test.
 - Bộ labelled document thực tế và ground truth: `TBD`, chuẩn bị trước AI evaluation.
 - P95 latency mục tiêu chính thức: `PROPOSED`, tạm dùng 2 giây cho API không-AI và 60 giây provider timeout.
+- Detector chạy ở đâu, My Number block hay warning, masking thật hay chỉ preview, consent copy và audit retention: `TBD` trong `KRL-SEC-001`.
 

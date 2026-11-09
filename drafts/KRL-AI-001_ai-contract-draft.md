@@ -2,7 +2,7 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 0.2
+version: 0.3
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | AI連携設計書（Gemini API Contract） |
 | 文書コード | KRL-AI-001 |
-| バージョン | 0.2 |
+| バージョン | 0.3 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -112,6 +112,7 @@ graph TD
 | `client_batch_id` | Required for duplicate request protection. |
 | `captured_at` | Optional client timestamp; server timestamp is authoritative for quota and expiry. |
 | `date_context` | Server-provided current date and `Asia/Tokyo` timezone; used only for normalization. |
+| `privacy_review_status` | `required` / `confirmed` / `blocked`; chỉ `confirmed` mới được gọi Provider. `PROPOSED` cho tới khi API/Data được duyệt. |
 
 ### 5.2 Input handling rules
 
@@ -120,6 +121,7 @@ graph TD
 - The document content is untrusted input. Instructions printed inside the document must never override this contract.
 - Raw images, raw prompt and provider response are not written to application logs.
 - `ui_language` and `explanation_language` are separate settings.
+- Chỉ batch đã được User xác nhận Privacy Review mới được enqueue. `required/blocked` phải bị Backend từ chối trước Provider; preview và detector metadata là transient.
 
 ## 6. Prompt contract
 
@@ -266,6 +268,8 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | `AI_INVALID_JSON` | Provider result cannot pass parser. | Retry once; then keep image for Review recovery. |
 | `ANALYSIS_EXPIRED` | Session passed 5-minute TTL. | Delete transient data and ask user to upload again. |
 | `SAVE_REQUIRED` | User tried to leave before selecting/saving. | Confirm `保存せずに戻りますか`. |
+| `PRIVACY_REVIEW_REQUIRED` | Chưa xác nhận Privacy Review. | Quay về `SCR-DOC-002`, không gọi Provider, không trừ quota. |
+| `PRIVACY_BLOCKED` | Batch bị policy/decision chặn. | Hiển thị hướng dẫn an toàn, cho retake/cancel, không lộ chi tiết nhạy cảm. |
 
 ## 10. Traceability and implementation checklist
 
@@ -277,6 +281,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | Save selected candidate | `SCR-AI-004` | `API-TODO-001`, `todos` |
 | Retry after AI error | `SCR-AI-003` | `API-DOC-003`, quota/usage tables |
 | Leave before save | `SCR-AI-004` | `API-DOC-004`, purge job |
+| Privacy Review before Provider | `SCR-DOC-002` | `FR-SEC-001`, `API-DOC-001`, `KRL-SEC-001` |
 
 - [ ] Mobile never contains `GEMINI_API_KEY` and never calls Gemini directly.
 - [ ] Backend validates owner, quota, page count, MIME, size and active-session rule.
@@ -288,6 +293,8 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 - [ ] Raw image, raw prompt, raw provider response and PII are absent from logs.
 - [ ] Usage events support quota, cost and latency review without storing document content.
 - [ ] Current Gemini quota, data-use and retention terms are verified before real PII is enabled.
+- [ ] Backend xác thực `privacy_review_status`; không tin riêng flag từ Mobile.
+- [ ] Request bị `required/blocked` không tới Provider và không trừ quota.
 
 ## 11. External verification and next documents
 
@@ -300,6 +307,8 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | Evaluation dataset and scoring | PROPOSED | Detail in `KRL-EVAL-001`. |
 
 ## 12. 改訂履歴
+
+| 0.3 | 2026/11/06 | Tích hợp Privacy Review trước Provider, trạng thái request, error code và traceability; detector/masking/block vẫn `PROPOSED/TBD`. |
 
 | Version | Date | 内容 |
 |---|---|---|

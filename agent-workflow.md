@@ -41,6 +41,6 @@ Hai agent tự giải quyết bất đồng kỹ thuật bằng kiểm tra sourc
 
 ## An toàn workspace
 
-Giữ nguyên thay đổi có sẵn; backup trước chỉnh sửa rộng/config; không xóa hoặc reset để làm sạch diff. Mỗi task dùng **một worktree, một nhánh**; Codex và Antigravity dùng chung worktree theo thứ tự, không chạy song song. Chỉ Codex sửa code trong chu trình này. Không commit, push, merge hoặc deploy tự động. Ghi rõ nếu bước kiểm tra phụ thuộc thiết bị, Supabase, AI provider hoặc AWS chưa chạy.
+Giữ nguyên thay đổi có sẵn; backup trước chỉnh sửa rộng/config; không xóa hoặc reset để làm sạch diff. Chỉ dùng chế độ cleanup an toàn của coordinator để xóa worktree không có thay đổi agent và vẫn giữ log. Mỗi task dùng **một worktree, một nhánh**; Codex và Antigravity dùng chung worktree theo thứ tự, không chạy song song. Chỉ Codex sửa code trong chu trình này. Không commit, push, merge hoặc deploy tự động. Ghi rõ nếu bước kiểm tra phụ thuộc thiết bị, Supabase, AI provider hoặc AWS chưa chạy.
 
 Trước run, khai báo `--allow-path` cho file/thư mục được phép sửa và `--check-command` cho phép kiểm tra đúng acceptance criteria. Coordinator lưu baseline, chặn sửa file quy tắc/điều phối và đường dẫn ngoài phạm vi, chạy lại check độc lập trước `VERIFIED`. Các file handoff/review do coordinator quản lý. Run `ERROR` chỉ được kiểm tra thủ công rồi mở task mới; không dùng `--resume-run` để vượt lỗi guard. Skill là công cụ làm việc theo từng task, không phải nguồn quyền hay ngoại lệ cho các chốt này.

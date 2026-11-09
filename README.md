@@ -25,6 +25,9 @@ Quyết định mới nhất của người dùng đứng trước baseline; th�
 | `memory/` | Checkpoint ngắn cho agent; không thay baseline. |
 | `docs/` | Hướng dẫn vận hành; `.agents/skills/` chứa skill dùng chung theo task. |
 | `tools/` | Script còn được duy trì, gồm coordinator và [PDF generator](tools/pdf/generate_kuralife_doc_pdf.py). |
+| [`backend/`](backend/README.md) | `src/` chứa mã Laravel; `docker/`, `compose.yaml` và `.dockerignore` chứa môi trường backend cục bộ. |
+| [`mobile/`](mobile/README.md) | Chỗ đặt mã React Native; ứng dụng mobile sẽ gọi API qua địa chỉ máy host. |
+| [`docs/IMPLEMENTATION_ROADMAP.md`](docs/IMPLEMENTATION_ROADMAP.md) | Roadmap triển khai theo phase, readiness gate và vòng cá nhân hóa UI/UX. |
 | `_work/` | Backup, staging, log và output trung gian tại máy đang làm việc; Git không theo dõi file mới ở đây. |
 
 Worktree của mỗi task do coordinator tạo ở thư mục anh em `kuralife-agent-worktrees/`, trên nhánh `agents/<run-id>`. Việc này giữ checkout chính riêng với task đang triển khai. Xem [hướng dẫn](docs/agent-orchestration.md) trước khi chạy.

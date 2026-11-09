@@ -1,7 +1,8 @@
 """Run Codex and Antigravity sequentially in one task worktree.
 
 Only Git and Python's standard library are required. The coordinator never
-commits, merges, pushes, deploys, or removes a worktree.
+commits, merges, pushes, or deploys. Optional cleanup removes only registered
+agent worktrees that are unchanged from their run baseline.
 """
 
 from __future__ import annotations
@@ -10,11 +11,14 @@ import argparse
 import hashlib
 import json
 import os
+import queue
 import re
 import shlex
 import shutil
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -29,9 +33,107 @@ CONTROL_FILES = {"AGENT.md", "AGENTS.md", "GEMINI.md", "agent-workflow.md",
                  "review/sekkeisho/README.md", "review/sekkeisho/TEMPLATE.md",
                  "tools/agent_orchestrator.py", "tools/test_agent_orchestrator.py", ".gitignore"}
 CONTROL_NAMES = {"AGENT.md", "AGENTS.md", "GEMINI.md"}
+DEFAULT_PHASE_TIMEOUTS = {
+    "implementation": 300,
+    "challenge": 300,
+    "rebuttal": 300,
+    "verification": 300,
+    "check": 600,
+}
+DEFAULT_HEARTBEAT_SECONDS = 15
+DEFAULT_CODEX_SANDBOX = "workspace-write"
+CODEX_SANDBOX_CHOICES = ("workspace-write", "danger-full-access")
 
 
-def command(args: list[str], cwd: Path, *, input_text: str | None = None, timeout: int = 3600) -> subprocess.CompletedProcess[str]:
+def _terminate_process(process: subprocess.Popen[str]) -> None:
+    """Stop only the timed-out child process and its descendants."""
+    if process.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    else:
+        process.terminate()
+
+
+def streamed_command(args: list[str], cwd: Path, *, input_text: str | None,
+                     timeout: int, heartbeat: int, log_path: Path,
+                     display_label: str) -> subprocess.CompletedProcess[str]:
+    """Run a child with live logs, a heartbeat, and a hard timeout."""
+    process = subprocess.Popen(args, cwd=cwd, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, encoding="utf-8", errors="replace",
+                               bufsize=1)
+    if input_text is not None and process.stdin is not None:
+        process.stdin.write(input_text)
+        process.stdin.close()
+    elif process.stdin is not None:
+        process.stdin.close()
+
+    events: queue.Queue[tuple[str, str | None]] = queue.Queue()
+    stdout_chunks: list[str] = []
+    stderr_chunks: list[str] = []
+
+    def pump(name: str, stream: object) -> None:
+        try:
+            for line in stream:  # type: ignore[union-attr]
+                events.put((name, line))
+        finally:
+            stream.close()  # type: ignore[union-attr]
+            events.put((name, None))
+
+    threads = [threading.Thread(target=pump, args=("stdout", process.stdout), daemon=True),
+               threading.Thread(target=pump, args=("stderr", process.stderr), daemon=True)]
+    for thread in threads:
+        thread.start()
+
+    started = time.monotonic()
+    completed_streams = 0
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("w", encoding="utf-8") as live_log:
+        while completed_streams < 2:
+            elapsed = time.monotonic() - started
+            if elapsed >= timeout:
+                _terminate_process(process)
+                process.wait(timeout=10)
+                raise subprocess.TimeoutExpired(args, timeout,
+                                                output="".join(stdout_chunks),
+                                                stderr="".join(stderr_chunks))
+            try:
+                name, line = events.get(timeout=min(heartbeat, max(0.1, timeout - elapsed)))
+            except queue.Empty:
+                if process.poll() is None:
+                    print(f"[{display_label}] still running ({int(time.monotonic() - started)}s)", flush=True)
+                continue
+            if line is None:
+                completed_streams += 1
+                continue
+            if name == "stdout":
+                stdout_chunks.append(line)
+            else:
+                stderr_chunks.append(line)
+            live_log.write(f"[{name}] {line}")
+            live_log.flush()
+            visible = line.rstrip()
+            if len(visible) > 2000:
+                visible = visible[:2000] + " ... [truncated]"
+            if visible:
+                print(f"[{display_label}/{name}] {visible}", flush=True)
+    process.wait(timeout=10)
+    for thread in threads:
+        thread.join(timeout=1)
+    return subprocess.CompletedProcess(args, process.returncode,
+                                       "".join(stdout_chunks), "".join(stderr_chunks))
+
+
+def command(args: list[str], cwd: Path, *, input_text: str | None = None,
+            timeout: int = 3600, stream_to: Path | None = None,
+            heartbeat: int = DEFAULT_HEARTBEAT_SECONDS,
+            display_label: str = "command") -> subprocess.CompletedProcess[str]:
+    if stream_to is not None:
+        return streamed_command(args, cwd, input_text=input_text, timeout=timeout,
+                                heartbeat=heartbeat, log_path=stream_to,
+                                display_label=display_label)
     return subprocess.run(args, cwd=cwd, input=input_text, capture_output=True,
                           text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
@@ -41,6 +143,89 @@ def git(cwd: Path, *args: str) -> str:
     if result.returncode:
         raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr.strip()}")
     return result.stdout.strip()
+
+
+def registered_worktrees(root: Path) -> set[Path]:
+    """Return Git-registered worktrees, excluding no path by naming alone."""
+    records: set[Path] = set()
+    current: Path | None = None
+    for line in git(root, "worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            current = Path(line.removeprefix("worktree ")).resolve()
+            records.add(current)
+    return records
+
+
+def project_unchanged_since_baseline(worktree: Path, run_dir: Path) -> bool:
+    baseline_path = run_dir / "project-baseline.json"
+    if not baseline_path.exists() or not worktree.is_dir():
+        return False
+    baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
+    current = inventory(worktree)
+    for rel in (f"audit/handoffs/{run_dir.name}.md", f"review/sekkeisho/{run_dir.name}.md"):
+        baseline.pop(rel, None)
+        current.pop(rel, None)
+    return current == baseline
+
+
+def cleanup_candidates(root: Path, *, include_no_state: bool = False) -> list[dict[str, str]]:
+    """Find agent worktrees safe to remove without discarding agent changes."""
+    expected_root = (root.parent / f"{root.name}-agent-worktrees").resolve()
+    registered = registered_worktrees(root)
+    candidates: list[dict[str, str]] = []
+    run_root = root / "_work" / "agent-runs"
+    if not run_root.is_dir():
+        return candidates
+    for run_dir in sorted(p for p in run_root.iterdir() if p.is_dir()):
+        source_path = run_dir / "source.json"
+        if not source_path.exists():
+            continue
+        source = json.loads(source_path.read_text(encoding="utf-8"))
+        worktree = Path(source.get("worktree", "")).resolve()
+        if not worktree.is_relative_to(expected_root) or worktree not in registered:
+            continue
+        state_path = run_dir / "state.json"
+        status = "NO_STATE"
+        if state_path.exists():
+            status = str(json.loads(state_path.read_text(encoding="utf-8")).get("status", "UNKNOWN"))
+        allowed_statuses = {"ERROR", "TIMEOUT"}
+        if include_no_state:
+            allowed_statuses.add("NO_STATE")
+        if status not in allowed_statuses or not project_unchanged_since_baseline(worktree, run_dir):
+            continue
+        candidates.append({"run": run_dir.name, "status": status, "worktree": str(worktree)})
+    return candidates
+
+
+def empty_orphan_directories(root: Path) -> list[Path]:
+    """Find empty nested worktree-root leftovers without touching non-empty data."""
+    expected_root = (root.parent / f"{root.name}-agent-worktrees").resolve()
+    if not expected_root.is_dir():
+        return []
+    return sorted(path for path in expected_root.iterdir()
+                  if path.is_dir() and path.name.endswith("-agent-worktrees")
+                  and not any(path.iterdir()))
+
+
+def cleanup_worktrees(root: Path, *, remove: bool, include_no_state: bool = False) -> list[dict[str, str]]:
+    candidates = cleanup_candidates(root, include_no_state=include_no_state)
+    orphans = empty_orphan_directories(root)
+    if not candidates and not orphans:
+        print("No safe agent worktrees found for cleanup.", flush=True)
+        return candidates
+    for item in candidates:
+        if remove:
+            git(root, "worktree", "remove", "--force", item["worktree"])
+            print(f"Removed safe worktree: {item['run']}", flush=True)
+        else:
+            print(f"Safe cleanup candidate: {item['run']} [{item['status']}] {item['worktree']}", flush=True)
+    for orphan in orphans:
+        if remove:
+            orphan.rmdir()
+            print(f"Removed empty orphan directory: {orphan}", flush=True)
+        else:
+            print(f"Safe empty-directory candidate: {orphan}", flush=True)
+    return candidates
 
 
 def changed_paths(root: Path) -> tuple[list[str], list[str]]:
@@ -57,7 +242,8 @@ def changed_paths(root: Path) -> tuple[list[str], list[str]]:
             continue
         if "R" in code or "C" in code or "D" in code or "U" in code or "!" in code:
             raise RuntimeError(f"Unsupported existing Git change {code}: {path}; resolve it before running")
-        if Path(path).name.lower().startswith(".env") or Path(path).name.lower() in SECRET_NAMES:
+        name = Path(path).name.lower()
+        if (name.startswith(".env") and name != ".env.example") or name in SECRET_NAMES:
             raise RuntimeError(f"Refusing to copy a secret-like file into the worktree: {path}")
         if code not in {"??", " M", "M ", "MM", "A ", "AM"}:
             raise RuntimeError(f"Unsupported existing Git change {code}: {path}")
@@ -65,9 +251,17 @@ def changed_paths(root: Path) -> tuple[list[str], list[str]]:
     return paths, list(dict.fromkeys(skipped))
 
 
-def overlay_changes(root: Path, worktree: Path) -> list[str]:
+def overlay_changes(root: Path, worktree: Path, overlay_paths: list[str] | None = None) -> tuple[list[str], list[str], list[str]]:
     paths, skipped = changed_paths(root)
-    for rel in paths:
+    if overlay_paths is None:
+        selected = paths
+    else:
+        selected = [rel for rel in paths
+                    if allowed_path(rel, overlay_paths)
+                    or rel in CONTROL_FILES
+                    or Path(rel).name in CONTROL_NAMES]
+    omitted = [rel for rel in paths if rel not in selected]
+    for rel in selected:
         source = (root / rel).resolve()
         target = (worktree / rel).resolve()
         if not source.is_relative_to(root.resolve()) or not target.is_relative_to(worktree.resolve()):
@@ -76,7 +270,7 @@ def overlay_changes(root: Path, worktree: Path) -> list[str]:
             raise RuntimeError(f"Cannot safely overlay: {rel}")
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
-    return skipped
+    return selected, skipped, omitted
 
 
 def inventory(worktree: Path) -> dict[str, str]:
@@ -167,7 +361,8 @@ def validate_scope(paths: list[str]) -> list[str]:
     return result
 
 
-def run_checks(worktree: Path, run_dir: Path) -> bool:
+def run_checks(worktree: Path, run_dir: Path, *, timeout: int = DEFAULT_PHASE_TIMEOUTS["check"],
+               heartbeat: int = DEFAULT_HEARTBEAT_SECONDS) -> bool:
     checks = json.loads((run_dir / "checks.json").read_text(encoding="utf-8"))
     controlled = [worktree / "audit" / "handoffs" / f"{run_dir.name}.md",
                   worktree / "review" / "sekkeisho" / f"{run_dir.name}.md"]
@@ -178,8 +373,10 @@ def run_checks(worktree: Path, run_dir: Path) -> bool:
         args = shlex.split(line)
         if not args or any("\n" in arg or "\r" in arg for arg in args):
             raise ValueError(f"Invalid check command: {line!r}")
-        proc = command(args, worktree)
         prefix = f"check-{number:02d}"
+        proc = command(args, worktree, timeout=timeout,
+                       stream_to=run_dir / f"{prefix}-live.log",
+                       heartbeat=heartbeat, display_label=f"{run_dir.name}/{prefix}")
         (run_dir / f"{prefix}-stdout.txt").write_text(proc.stdout, encoding="utf-8")
         (run_dir / f"{prefix}-stderr.txt").write_text(proc.stderr, encoding="utf-8")
         records.append({"argv": args, "exit_code": proc.returncode, "stdout": f"{prefix}-stdout.txt",
@@ -363,22 +560,13 @@ def audit_design_reviews(worktree: Path, run_dir: Path, data: dict) -> bool:
 
 
 def review_settings(run_dir: Path) -> Path:
-    """Grant narrow, session-only review commands; never change global settings."""
+    """Grant session-only read access for the unsandboxed, plan-mode reviewer."""
     settings = {"permissions": {
         "allow": [
-            "command(regex:git status --short)", "command(regex:git diff)",
-            "command(regex:git diff --check)", "command(regex:git diff --stat)",
-            "command(regex:git rev-parse HEAD)", "command(regex:git ls-files)",
-            "command(regex:rg --files)", "command(regex:python -m unittest)",
-            "command(regex:pytest)", "command(regex:php artisan test)",
-            "command(regex:npm test)", "command(regex:npm run lint)",
-            "command(regex:npm run typecheck)",
+            "read_file(*)",
         ],
         "deny": [
-            "write_file(*)", "command(git add)", "command(git commit)",
-            "command(git push)", "command(git reset)", "command(git clean)",
-            "command(git checkout)", "command(git switch)", "command(git merge)",
-            "command(git rebase)", "command(git worktree)",
+            "write_file(*)", "edit_file(*)", "command(*)",
         ],
     }}
     path = run_dir / "antigravity-review-settings.json"
@@ -422,8 +610,13 @@ def validate(data: dict, phase: str) -> None:
             raise ValueError("Challenge finding IDs must be unique and nonempty")
 
 
-def invoke(phase: str, prompt: str, worktree: Path, run_dir: Path, codex_bin: str, agy_bin: str, number: int) -> dict:
+def invoke(phase: str, prompt: str, worktree: Path, run_dir: Path, codex_bin: str,
+           agy_bin: str, number: int, *, timeout: int | None = None,
+           heartbeat: int = DEFAULT_HEARTBEAT_SECONDS,
+           reasoning_effort: str | None = None,
+           codex_sandbox: str = DEFAULT_CODEX_SANDBOX) -> dict:
     prefix = f"{number:02d}-{phase}"
+    phase_timeout = timeout or DEFAULT_PHASE_TIMEOUTS[phase]
     schema_path = run_dir / f"{prefix}-schema.json"
     schema_path.write_text(json.dumps(schema(phase), ensure_ascii=False, indent=2), encoding="utf-8")
     before = inventory(worktree) if phase in {"challenge", "verification"} else None
@@ -435,14 +628,22 @@ def invoke(phase: str, prompt: str, worktree: Path, run_dir: Path, codex_bin: st
     before_branch = git(worktree, "branch", "--show-current")
     if phase in {"implementation", "rebuttal"}:
         result_path = run_dir / f"{prefix}-result.json"
-        args = [codex_bin, "exec", "-C", str(worktree), "--sandbox", "workspace-write", "--json",
+        args = [codex_bin]
+        if reasoning_effort:
+            args.extend(["-c", f"model_reasoning_effort={reasoning_effort}"])
+        args.extend(["exec", "-C", str(worktree), "--sandbox", codex_sandbox, "--json",
                 "--output-schema", str(schema_path), "-o", str(result_path), "-"]
-        proc = command(args, worktree, input_text=prompt)
+        )
+        proc = command(args, worktree, input_text=prompt, timeout=phase_timeout,
+                       stream_to=run_dir / f"{prefix}-live.log", heartbeat=heartbeat,
+                       display_label=f"{run_dir.name}/{prefix}")
         raw = result_path.read_text(encoding="utf-8") if result_path.exists() else proc.stdout
     else:
-        args = [agy_bin, "--print", prompt, "--mode", "plan", "--sandbox", "--output-format", "json", "--print-timeout", "3600s",
+        args = [agy_bin, "--print", prompt, "--mode", "plan", "--output-format", "json", "--print-timeout", f"{phase_timeout}s",
                 "--json-schema", str(schema_path), "--settings", str(review_settings(run_dir))]
-        proc = command(args, worktree)
+        proc = command(args, worktree, timeout=phase_timeout,
+                       stream_to=run_dir / f"{prefix}-live.log", heartbeat=heartbeat,
+                       display_label=f"{run_dir.name}/{prefix}")
     (run_dir / f"{prefix}-stdout.txt").write_text(proc.stdout, encoding="utf-8")
     (run_dir / f"{prefix}-stderr.txt").write_text(proc.stderr, encoding="utf-8")
     if proc.returncode:
@@ -469,18 +670,26 @@ def invoke(phase: str, prompt: str, worktree: Path, run_dir: Path, codex_bin: st
 
 
 def prompt_for(phase: str, task: str, history: list[dict], worktree: Path, run_dir: Path) -> str:
-    prior = json.dumps(history, ensure_ascii=False, indent=2)
+    prior = prompt_history(history)
     allowed = json.loads((run_dir / "scope.json").read_text(encoding="utf-8"))
     checks = json.loads((run_dir / "checks.json").read_text(encoding="utf-8"))
+    current_findings = latest(history, "challenge").get("findings", []) if phase in {"rebuttal", "verification"} else []
+    precheck_path = run_dir / "checks-result.json"
+    prechecks = (json.loads(precheck_path.read_text(encoding="utf-8"))
+                 if phase == "verification" and precheck_path.exists() else [])
+    check_evidence = [{"argv": record["argv"], "exit_code": record["exit_code"]}
+                      for record in prechecks]
     common = (f"Task: {task}\nWorktree: {worktree}\n"
               f"Declared editable paths: {json.dumps(allowed, ensure_ascii=False)}\n"
               f"Coordinator checks after Verification: {json.dumps(checks, ensure_ascii=False)}\n"
+              f"Coordinator pre-Verification check exit codes: {json.dumps(check_evidence, ensure_ascii=False)}\n"
               "Read AGENT.md, your role file, agent-workflow.md, relevant 設計書 and readiness gate. "
               "Use only this worktree. The coordinator writes the handoff; do not write it yourself. "
               "You are already inside the coordinator; do not launch tools/agent_orchestrator.py again. "
               "Do not commit, push, merge, deploy, reset, delete, or edit outside task scope. "
               "If a user decision blocks this task, set status blocked and decision_request to one precise question. "
               "Report only work actually done. Return one JSON object matching the supplied schema, no markdown. "
+              f"Current Challenge findings for this phase (answer only these IDs; if empty, return responses/results as empty arrays): {json.dumps(current_findings, ensure_ascii=False)}\n"
               "If an existing 設計書 Markdown is demonstrably wrong, missing a source-confirmed rule, or ambiguous in a way that affects implementation, correct it in this task, increase frontmatter/table version, add a dated 改訂履歴 row, and report each changed document in design_changes with old/new text, source evidence and impact. "
               "Never treat your new code alone as design authority; ask the user for an unresolved product/contract decision. "
               f"Design review record (when created): review/sekkeisho/{worktree.name}.md. "
@@ -488,9 +697,9 @@ def prompt_for(phase: str, task: str, history: list[dict], worktree: Path, run_d
               f"Previous phase results: {prior}\n")
     instructions = {
         "implementation": "Codex: propose from exact 設計書 path/version/section, implement this scoped task, run focused tests. Put source citations, diff summary, and test evidence in evidence/tests. design_changes contains only 設計書 files you edited in this phase. If no code can safely begin, block.",
-        "challenge": "Antigravity: independently review code, tests, and any 設計書 correction record against higher-priority sources. Evaluate whether declared coordinator checks cover the task acceptance criteria; raise a finding when they do not. Do not edit any project file. Use file-reading tools plus only session-allowed terminal commands such as git status --short, git diff, git diff --check, git diff --stat and relevant test/lint commands. If a needed command is denied, report it as NOT RUN. Give concrete finding IDs, severity, location, evidence, and expected behavior. Empty findings is allowed only after a real review; explain coverage and tests.",
+        "challenge": "Antigravity: independently review code, tests, and any 設計書 correction record against higher-priority sources. Evaluate whether declared coordinator checks cover the task acceptance criteria; raise a finding when they do not. Do not edit any project file. Use file-reading tools only; do not invoke the command tool. The coordinator runs declared checks after Verification. Mark any check you cannot observe as NOT RUN. Give concrete finding IDs, severity, location, evidence, and expected behavior. Empty findings is allowed only after a real review; explain coverage and tests.",
         "rebuttal": "Codex: answer every Challenge finding ID with ACCEPT, REJECT, ALTERNATIVE, or BLOCKED and evidence. Fix accepted issues, including proven 設計書 errors, and rerun focused tests. design_changes contains only 設計書 files you edited in this phase. If there are no findings, state NO FINDINGS TO REBUT. Do not claim Verification.",
-        "verification": "Antigravity: independently check every finding and Codex response against current code, diff, tests, and each 設計書 correction record. Reassess whether declared coordinator checks cover acceptance criteria. Do not edit any project file. Use file-reading tools plus session-allowed terminal commands only. If a needed command is denied, report NOT RUN. Return one result per finding ID and one design_reviews item per corrected 設計書. Set verified only when findings and design corrections are closed and required checks actually ran. Mark unrun checks not_run.",
+        "verification": "Antigravity: independently check every finding and Codex response against current code, diff, tests, and each 設計書 correction record. Reassess whether declared coordinator checks cover acceptance criteria. Do not edit any project file. Use file-reading tools only; do not invoke the command tool. The coordinator runs declared checks after Verification. Return one result per finding ID and one design_reviews item per corrected 設計書. Set verified only when findings and design corrections are closed and the available evidence supports required checks; mark unrun checks not_run.",
     }
     return common + instructions[phase]
 
@@ -503,6 +712,9 @@ def write_report(run_dir: Path, worktree: Path, task: str, history: list[dict], 
              f"- Worktree: `{worktree}`", f"- Branch: `{git(worktree, 'branch', '--show-current')}`", "",
              f"- Base HEAD: `{source['base_head']}`", "- Pre-existing changes copied from source:",
              *[f"  - `{p}`" for p in source["preexisting_changes_copied"]], "",
+             f"- Overlay mode: `{source.get('overlay_mode', 'all')}`",
+             "- Pre-existing changes not overlaid:",
+             *[f"  - `{p}`" for p in source.get("preexisting_changes_not_overlaid", [])], "",
              f"- Allowed paths: `{json.loads((run_dir / 'scope.json').read_text(encoding='utf-8'))}`",
              f"- Coordinator checks: `{json.loads((run_dir / 'checks.json').read_text(encoding='utf-8'))}`", "",
              "Reports below are CLI outputs. Check the run logs for process evidence.", ""]
@@ -533,6 +745,55 @@ def latest(history: list[dict], phase: str) -> dict:
     raise ValueError(f"No prior {phase} result")
 
 
+def validate_challenge_continuity(history: list[dict], challenge: dict, round_no: int) -> None:
+    """Keep unresolved findings traceable, while allowing implementation to close them."""
+    verification_index = next((index for index in range(len(history) - 1, -1, -1)
+                               if history[index]["phase"] == "verification"), None)
+    if verification_index is None:
+        return
+    previous = history[verification_index]["data"]
+    unresolved = {item["id"] for item in previous["results"]
+                  if item["status"] != "verified_closed"}
+    current_ids = {item["id"] for item in challenge["findings"]}
+    resolved_by_implementation = {
+        result["id"]
+        for item in history[verification_index + 1:]
+        if item["phase"] == "implementation"
+        for result in item["data"].get("results", [])
+        if result.get("status") == "verified_closed"
+    }
+    missing = unresolved - current_ids - resolved_by_implementation
+    if missing:
+        raise ValueError(f"Challenge dropped unresolved finding IDs: {sorted(missing)}")
+
+
+def prompt_history(history: list[dict], *, limit: int = 18000) -> str:
+    """Keep inter-phase context useful without exceeding Windows CLI limits."""
+    fields = ("summary", "status", "evidence", "tests", "decision_request",
+              "findings", "responses", "results", "design_changes", "design_reviews")
+    compact = []
+    for item in history:
+        data = {}
+        for key in fields:
+            if key not in item["data"]:
+                continue
+            value = item["data"][key]
+            if isinstance(value, str):
+                value = value[:1800]
+            elif isinstance(value, list):
+                value = value[:12]
+                value = [entry if not isinstance(entry, dict) else {
+                    key2: (value2[:1200] if isinstance(value2, str) else value2)
+                    for key2, value2 in entry.items()
+                } for entry in value]
+            data[key] = value
+        compact.append({"round": item["round"], "phase": item["phase"], "data": data})
+    serialized = json.dumps(compact, ensure_ascii=False, indent=2)
+    if len(serialized) <= limit:
+        return serialized
+    return serialized[-limit:]
+
+
 def binaries() -> tuple[str, str]:
     codex_bin = shutil.which("codex.cmd" if sys.platform == "win32" else "codex")
     agy_bin = shutil.which("agy")
@@ -541,8 +802,42 @@ def binaries() -> tuple[str, str]:
     return codex_bin, agy_bin
 
 
-def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rounds: int) -> int:
+def runtime_options(args: argparse.Namespace) -> tuple[dict[str, int], int, str | None]:
+    names = ("implementation", "challenge", "rebuttal", "verification", "check")
+    timeouts = {}
+    for name in names:
+        value = getattr(args, f"{name}_timeout", DEFAULT_PHASE_TIMEOUTS[name])
+        if value < 1:
+            raise ValueError(f"{name}_timeout must be positive")
+        timeouts[name] = value
+    heartbeat = getattr(args, "heartbeat", DEFAULT_HEARTBEAT_SECONDS)
+    if heartbeat < 1:
+        raise ValueError("heartbeat must be positive")
+    return timeouts, heartbeat, getattr(args, "reasoning_effort", None)
+
+
+def codex_sandbox_option(args: argparse.Namespace) -> str:
+    value = getattr(args, "codex_sandbox", DEFAULT_CODEX_SANDBOX)
+    if value not in CODEX_SANDBOX_CHOICES:
+        raise ValueError(f"codex_sandbox must be one of {CODEX_SANDBOX_CHOICES}")
+    return value
+
+
+def overlay_scope(allowed: list[str], requested: list[str], overlay_all: bool) -> list[str] | None:
+    """Combine editable task scope with extra read-only source paths for overlay."""
+    if overlay_all:
+        return None
+    extras = validate_scope(requested) if requested else []
+    return list(dict.fromkeys([*allowed, *extras]))
+
+
+def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rounds: int,
+          *, phase_timeouts: dict[str, int] | None = None,
+          heartbeat: int = DEFAULT_HEARTBEAT_SECONDS,
+          reasoning_effort: str | None = None,
+          codex_sandbox: str = DEFAULT_CODEX_SANDBOX) -> int:
     codex_bin, agy_bin = binaries()
+    phase_timeouts = {**DEFAULT_PHASE_TIMEOUTS, **(phase_timeouts or {})}
     run_id = run_dir.name
     status = "AWAITING CHALLENGE"
     start_round = max((item["round"] for item in history), default=0) + 1
@@ -552,8 +847,15 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
                 check_governance(worktree, run_dir)
                 check_scope(worktree, run_dir)
                 print(f"[{run_id}] round {round_no}: {phase}", flush=True)
+                if phase == "verification":
+                    run_checks(worktree, run_dir, timeout=phase_timeouts["check"], heartbeat=heartbeat)
+                    check_governance(worktree, run_dir)
+                    check_scope(worktree, run_dir)
                 data = invoke(phase, prompt_for(phase, task, history, worktree, run_dir), worktree,
-                              run_dir, codex_bin, agy_bin, len(history) + 1)
+                              run_dir, codex_bin, agy_bin, len(history) + 1,
+                              timeout=phase_timeouts[phase], heartbeat=heartbeat,
+                              reasoning_effort=reasoning_effort,
+                              codex_sandbox=codex_sandbox)
                 check_governance(worktree, run_dir)
                 check_scope(worktree, run_dir)
                 history.append({"round": round_no, "phase": phase, "data": data})
@@ -567,14 +869,7 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
                         print(f"Question for user: {data['decision_request']}", flush=True)
                     return 2
                 if phase == "challenge":
-                    previous = next((item["data"] for item in reversed(history[:-1])
-                                     if item["phase"] == "verification"), None)
-                    if previous:
-                        unresolved = {item["id"] for item in previous["results"]
-                                      if item["status"] != "verified_closed"}
-                        current_ids = {item["id"] for item in data["findings"]}
-                        if not unresolved.issubset(current_ids):
-                            raise ValueError(f"Challenge dropped unresolved finding IDs: {sorted(unresolved - current_ids)}")
+                    validate_challenge_continuity(history[:-1], data, round_no)
                     status = "AWAITING REBUTTAL"
                 elif phase == "rebuttal":
                     expected = {f["id"] for f in latest(history, "challenge")["findings"]}
@@ -594,7 +889,7 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
                             raise ValueError("Verification needs concrete test and review evidence")
                         if not design_closed:
                             raise ValueError("Verification claimed verified with unclosed 設計書 corrections")
-                        if not run_checks(worktree, run_dir):
+                        if not run_checks(worktree, run_dir, timeout=phase_timeouts["check"], heartbeat=heartbeat):
                             status = "OPEN" if json.loads((run_dir / "checks.json").read_text(encoding="utf-8")) else "NOT_RUN"
                             return 3
                         check_governance(worktree, run_dir)
@@ -604,6 +899,9 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
                     status = "OPEN" if data["status"] == "open" else "NOT_RUN"
             # Codex handles open findings again; Antigravity checks the new state.
         return 3
+    except subprocess.TimeoutExpired:
+        status = "TIMEOUT"
+        raise
     except Exception:
         status = "ERROR"
         raise
@@ -630,14 +928,19 @@ def run(args: argparse.Namespace) -> int:
     checks = getattr(args, "check_command", None) or []
     binaries()
     git(ROOT, "rev-parse", "--show-toplevel")
-    paths, skipped = changed_paths(ROOT)  # fail before creating a branch if the source cannot be overlaid
+    changed_paths(ROOT)  # fail before creating a branch if the source cannot be overlaid
+    overlay_all = getattr(args, "overlay_all", False)
+    requested_overlay = getattr(args, "overlay_path", None) or []
+    overlay_paths = overlay_scope(allowed, requested_overlay, overlay_all)
+    timeouts, heartbeat, reasoning_effort = runtime_options(args)
+    codex_sandbox = codex_sandbox_option(args)
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{args.slug}-{uuid.uuid4().hex[:6]}"
     branch = f"agents/{run_id}"
     worktree = ROOT.parent / f"{ROOT.name}-agent-worktrees" / run_id
     run_dir = ROOT / "_work" / "agent-runs" / run_id
     run_dir.mkdir(parents=True, exist_ok=False)
     git(ROOT, "worktree", "add", "-b", branch, str(worktree), "HEAD")
-    overlay_changes(ROOT, worktree)
+    paths, skipped, omitted = overlay_changes(ROOT, worktree, overlay_paths)
     (run_dir / "scope.json").write_text(json.dumps(allowed, ensure_ascii=False, indent=2), encoding="utf-8")
     (run_dir / "checks.json").write_text(json.dumps(checks, ensure_ascii=False, indent=2), encoding="utf-8")
     (run_dir / "project-baseline.json").write_text(json.dumps(inventory(worktree), ensure_ascii=False, indent=2), encoding="utf-8")
@@ -645,9 +948,19 @@ def run(args: argparse.Namespace) -> int:
     (run_dir / "design-baseline.json").write_text(json.dumps(design_snapshot(worktree), ensure_ascii=False, indent=2), encoding="utf-8")
     (run_dir / "source.json").write_text(json.dumps({"task": task, "branch": branch, "worktree": str(worktree),
                                                        "base_head": git(ROOT, "rev-parse", "HEAD"),
-                                                       "preexisting_changes_copied": paths, "skipped": skipped},
+                                                       "preexisting_changes_copied": paths, "skipped": skipped,
+                                                       "preexisting_changes_not_overlaid": omitted,
+                                                       "overlay_mode": "all" if overlay_paths is None else "declared",
+                                                       "overlay_paths": overlay_paths},
                                                       ensure_ascii=False, indent=2), encoding="utf-8")
-    return drive(task, worktree, run_dir, [], args.max_rounds)
+    try:
+        return drive(task, worktree, run_dir, [], args.max_rounds,
+                     phase_timeouts=timeouts, heartbeat=heartbeat,
+                     reasoning_effort=reasoning_effort,
+                     codex_sandbox=codex_sandbox)
+    finally:
+        if getattr(args, "cleanup_on_exit", False):
+            cleanup_worktrees(ROOT, remove=True)
 
 
 def resume(args: argparse.Namespace) -> int:
@@ -656,8 +969,18 @@ def resume(args: argparse.Namespace) -> int:
     run_dir = ROOT / "_work" / "agent-runs" / args.resume_run
     source = json.loads((run_dir / "source.json").read_text(encoding="utf-8"))
     state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
-    if state["status"] not in {"NEEDS_USER", "BLOCKED", "OPEN", "NOT_RUN"}:
+    if state["status"] not in {"NEEDS_USER", "BLOCKED", "OPEN", "NOT_RUN", "TIMEOUT", "ERROR"}:
         raise ValueError(f"Run status {state['status']} cannot resume automatically; inspect it or start a new task")
+    resume_timeout = getattr(args, "resume_timeout", False)
+    resume_error = getattr(args, "resume_error", False)
+    if state["status"] == "TIMEOUT" and not resume_timeout:
+        raise ValueError("Run status TIMEOUT cannot resume automatically; use --resume-timeout after explicit user approval")
+    if state["status"] != "TIMEOUT" and resume_timeout:
+        raise ValueError("--resume-timeout is only valid for a TIMEOUT run")
+    if state["status"] == "ERROR" and not resume_error:
+        raise ValueError("Run status ERROR cannot resume automatically; use --resume-error after inspecting its partial work")
+    if state["status"] != "ERROR" and resume_error:
+        raise ValueError("--resume-error is only valid for an ERROR run")
     if state["status"] == "NEEDS_USER" and not args.decision:
         raise ValueError("This run needs --decision with the user's actual decision")
     if state["status"] != "NEEDS_USER" and args.decision:
@@ -679,27 +1002,71 @@ def resume(args: argparse.Namespace) -> int:
     if old_report.exists():
         backup = run_dir / f"report-before-resume-{datetime.now():%Y%m%d-%H%M%S}.md"
         shutil.copy2(old_report, backup)
-    return drive(task, worktree, run_dir, state["history"], args.max_rounds)
+    timeouts, heartbeat, reasoning_effort = runtime_options(args)
+    codex_sandbox = codex_sandbox_option(args)
+    return drive(task, worktree, run_dir, state["history"], args.max_rounds,
+                 phase_timeouts=timeouts, heartbeat=heartbeat,
+                 reasoning_effort=reasoning_effort,
+                 codex_sandbox=codex_sandbox)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    cleanup_group = parser.add_mutually_exclusive_group()
+    cleanup_group.add_argument("--cleanup-safe", action="store_true",
+                               help="Remove only registered ERROR/TIMEOUT/NO_STATE worktrees unchanged from their baseline")
+    cleanup_group.add_argument("--list-cleanup", action="store_true",
+                               help="List safe cleanup candidates without removing them")
     parser.add_argument("--slug", help="Short task ID, e.g. todo-crud")
     parser.add_argument("--resume-run", help="Existing run ID to continue on the same worktree")
+    parser.add_argument("--resume-timeout", action="store_true",
+                        help="Explicitly resume a TIMEOUT run after inspecting its partial work")
+    parser.add_argument("--resume-error", action="store_true",
+                        help="Explicitly resume an ERROR run after correcting its cause")
     parser.add_argument("--decision", help="User's actual decision for a blocked run")
     parser.add_argument("--allow-path", action="append", help="File or directory prefix ending in / that this task may edit; repeat")
     parser.add_argument("--check-command", action="append", help="Coordinator-run test command, without shell syntax; repeat")
+    overlay_group = parser.add_mutually_exclusive_group()
+    overlay_group.add_argument("--overlay-path", action="append",
+                               help="Dirty source path prefix to copy into the isolated worktree; defaults to --allow-path plus control files")
+    overlay_group.add_argument("--overlay-all", action="store_true",
+                               help="Copy all safe dirty source files; use only when the task needs the full dirty workspace")
     task_group = parser.add_mutually_exclusive_group()
     task_group.add_argument("--task")
     task_group.add_argument("--task-file")
     parser.add_argument("--max-rounds", type=int, default=2)
+    parser.add_argument("--implementation-timeout", type=int, default=DEFAULT_PHASE_TIMEOUTS["implementation"])
+    parser.add_argument("--challenge-timeout", type=int, default=DEFAULT_PHASE_TIMEOUTS["challenge"])
+    parser.add_argument("--rebuttal-timeout", type=int, default=DEFAULT_PHASE_TIMEOUTS["rebuttal"])
+    parser.add_argument("--verification-timeout", type=int, default=DEFAULT_PHASE_TIMEOUTS["verification"])
+    parser.add_argument("--check-timeout", type=int, default=DEFAULT_PHASE_TIMEOUTS["check"])
+    parser.add_argument("--heartbeat", type=int, default=DEFAULT_HEARTBEAT_SECONDS)
+    parser.add_argument("--reasoning-effort", choices=["low", "medium", "high", "xhigh"],
+                        help="Per-run Codex reasoning effort override; default uses config.toml")
+    parser.add_argument("--codex-sandbox", choices=CODEX_SANDBOX_CHOICES,
+                        default=DEFAULT_CODEX_SANDBOX,
+                        help="Sandbox for Codex implementation/rebuttal; default is workspace-write")
+    parser.add_argument("--cleanup-on-exit", action="store_true",
+                        help="After this run, remove safe ERROR/TIMEOUT worktrees unchanged from baseline")
     args = parser.parse_args()
     if args.max_rounds < 1 or args.max_rounds > 5:
         parser.error("--max-rounds must be between 1 and 5")
+    cleanup_mode = args.cleanup_safe or args.list_cleanup
+    if cleanup_mode:
+        if any([args.slug, args.resume_run, args.decision, args.task, args.task_file,
+                args.allow_path, args.check_command, args.overlay_path, args.overlay_all,
+                args.cleanup_on_exit, args.resume_timeout, args.resume_error]):
+            parser.error("cleanup mode cannot be combined with a task, resume, scope, or run options")
+        try:
+            cleanup_worktrees(ROOT, remove=args.cleanup_safe, include_no_state=True)
+            return 0
+        except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
+            print(f"Orchestrator stopped: {exc}", file=sys.stderr)
+            return 1
     if args.resume_run:
-        if args.slug or args.task or args.task_file or args.allow_path or args.check_command:
+        if args.slug or args.task or args.task_file or args.allow_path or args.check_command or args.overlay_path or args.overlay_all:
             parser.error("--resume-run cannot be combined with task/scope/check options")
-    elif not args.slug or not (args.task or args.task_file) or args.decision or not args.allow_path:
+    elif args.resume_timeout or args.resume_error or not args.slug or not (args.task or args.task_file) or args.decision or not args.allow_path:
         parser.error("New runs need --slug, --task/--task-file and --allow-path; --decision is for resume only")
     try:
         return resume(args) if args.resume_run else run(args)

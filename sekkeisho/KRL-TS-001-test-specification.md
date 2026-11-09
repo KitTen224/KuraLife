@@ -2,8 +2,8 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.8
-date: 2026/10/30
+version: 0.9
+date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.8 |
+| バージョン | 0.9 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -95,6 +95,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile、ToDo Detail | `API-NOTIF-001～004`、`JOB-NOTIF-001/002`、`user_devices`、`notification_deliveries` | TC-NOT-001 - 007、TC-SEC-002 |
 | FR-DASH-001・`KRL-FL-001` §5 | `SCR-HOME-001` | `API-HOME-001`、`todos` | TC-DASH-001 |
 | Privacy/Security | All protected resources | Auth、RLS、private storage、usage | TC-SEC-001 - 006 |
+| `FR-SEC-001`・`KRL-SEC-001` | `SCR-DOC-002`、Profile、Delete Modal | `API-DOC-001`、`analysis_sessions`、logs、purge、notification payload | TC-PRIV-001 - 007 |
 | NFR | Backend、queue、upload | Laravel、Gemini adapter、DB | TC-NFR-001 - 004 |
 
 ## 6. Functional test cases - Auth
@@ -188,6 +189,14 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-SEC-005 | Data | 期限到来SessionとCancel済みSessionに対してServer Purgeを実行・再実行する。Private Storage削除の成功/既に不在/失敗、Worker停止、並列Purge、Candidate Saveとの競合を試す。 | ObjectはStorage APIで削除確認し、その後だけPage/Session metadataをHard Deleteする。失敗時はTerminal metadataからRetryでき、API経由の再取得はできない。Object孤立、Saved ToDo/Payment削除、PIIを含むLogがない。物理削除遅延は計測・Alertし、5分以内の消去を実測なしでPASSにしない。 |
 | TC-SEC-006 | Data・API | 同じRequestをIdempotency-Key付きで複数回送る。 | Candidate save、image upload、必要なDelete requestが二重実行されない。KeyのOwnerを越えて再利用できない。 |
 
+| TC-PRIV-001 | Privacy gate | PIIを含む/含まない匿名化Test documentでPrivacy Reviewを未確認、確認済み、Block状態にする。 | `required/blocked`はAIへ送信せず、`confirmed`だけが次へ進む。検出方式とMy NumberのBlock/Warningは`PROPOSED/TBD`としてEvidenceに記録する。 |
+| TC-PRIV-002 | Masking | Sensitive candidateがあるBatchでPreviewを表示し、Userが確認して送信する。 | PreviewはTransientで、送信Payloadは設計された確認状態だけを使う。自動送信・自動保存を行わない。実際のMasking範囲は設計確定後に判定する。 |
+| TC-PRIV-003 | Server validation | MobileのPrivacy flagを改ざんして`confirmed`にし、BackendへRequestする。 | BackendがSession/Owner/Privacy statusを再検証し、未確認または他Ownerを拒否する。 |
+| TC-PRIV-004 | Log privacy | Application、Queue、Provider adapter、Analytics、Notification logをscanする。 | Raw image、Raw prompt、Provider response、PII、Detection coordinates、Secretがない。 |
+| TC-PRIV-005 | Transient purge | Privacy metadata、Preview、Session、PageをCancel/Expired/Account deletionでPurgeする。 | Privacy metadataとObjectがSession lifecycleに従い削除され、DB行だけ削除してObjectを残さない。未検証の物理削除をPASSにしない。 |
+| TC-PRIV-006 | Notification minimization | Sensitive title/amount/document dataを含むToDoから通知payloadを生成する。 | NotificationはToDo名/期限の最小情報だけを使い、原文、画像、識別番号、金額を含めない。 |
+| TC-PRIV-007 | Admin boundary | Admin/operation roleからRaw document、Preview、Detection metadataを要求する。 | 明示的に承認された権限がない限りRaw documentを返さず、アクセスをAuditする。Admin exceptionとRetentionは`TBD`であり、実装前に決定する。 |
+
 ## 12. AI evaluation and non-functional test cases
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
@@ -225,6 +234,7 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 | TC-DASH-001 | TBD | TBD | NOT RUN | - |
 | TC-NOT-001 - TC-NOT-007 | TBD | TBD | NOT RUN | - |
 | TC-SEC-001 - TC-SEC-006 | TBD | TBD | NOT RUN | - |
+| TC-PRIV-001 - TC-PRIV-007 | TBD | TBD | NOT RUN | - |
 | TC-NFR-001 - TC-NFR-004 | TBD | TBD | NOT RUN | - |
 
 ## 14. Defect and release gate
@@ -235,7 +245,7 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 | P1 | Main flow停止、ToDo/image partial resultの誤表示、Notification日時誤り、Payment record merge。 | 未解決0件を原則とする。例外はUser/Group reviewで承認する。 |
 | P2 | 文言、余白、minor layout、非主要state。 | 次版Backlogへ移動可能。ただし画面が誤解を生まないこと。 |
 
-Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gateが確認済み、Account deletionとBackup retentionのEvidenceがある場合だけ作成する。
+Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gateと`TC-PRIV-001〜007`が確認済み、Account deletionとBackup retentionのEvidenceがある場合だけ作成する。現時点のPrivacy testは`NOT RUN`である。
 
 ## 15. OUT OF SCOPE and TBD
 
@@ -247,6 +257,7 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | Exact Gemini Model ID | DESIGN DECISION | `gemini-3.8-flash`。環境有効化前にAvailabilityとProvider termsを再確認する。 |
 | Current Provider quota/terms | TBD | Real PII有効化前に再確認する。 |
 | Final labelled dataset | TBD | AI evaluation開始前に作成する。 |
+| Privacy detector/block/masking decision | TBD | `KRL-SEC-001`の設計判断後にTest expected resultを確定する。 |
 
 ## 16. 改訂履歴
 
@@ -260,3 +271,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment個別操作、Record/ToDo/Image lifecycle、5分URLのOwner・Expiry Testを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST、Device lifecycle、FCM Retry/Cancel/Overdue、実機受信Testを追加。 |
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill、期限後のAPI/Job拒否、Storage削除失敗・再試行・保存済みToDo保護をTestへ追加。 |
+| 0.9 | 2026/11/06 | `FR-SEC-001`と`KRL-SEC-001`のPrivacy Review gate、`TC-PRIV-001〜007`、Log/Purge/Notification/Admin boundaryのTestを追加。全件`NOT RUN`、未確定のDetector/Block範囲は`TBD`。 |

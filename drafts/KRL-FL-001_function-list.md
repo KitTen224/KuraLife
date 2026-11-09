@@ -2,7 +2,7 @@
 document_id: KRL-FL-001
 title: KuraLife - Danh sách chức năng và yêu cầu chức năng
 status: DRAFT
-version: 0.1
+version: 0.2
 date: 2026-10-28
 source: KuraLife 企画書 và quyết định của nhóm
 ---
@@ -46,6 +46,7 @@ Tên chính xác của mẫu giấy bảo hiểm và việc giao diện toàn b�
 | `FR-AUTH-003` | Authentication | Xóa tài khoản | `CONFIRMED` | Chi tiết dữ liệu bị xóa cần chốt ở Data Design |
 | `FR-DOC-001` | Document | Chụp giấy tờ | `CONFIRMED` | Dùng camera smartphone, hỗ trợ giấy tờ nhiều trang |
 | `FR-DOC-002` | Document | Kiểm tra chất lượng ảnh | `CONFIRMED` | Kiểm tra trước khi gửi AI |
+| `FR-SEC-001` | Security / Privacy | Rà soát thông tin cá nhân trước khi gửi AI | `PROPOSED` | Xác nhận trước khi gửi; detector, masking và phạm vi block là `TBD` |
 | `FR-AI-001` | AI | Phân tích nội dung giấy tờ | `CONFIRMED` | Không được tự suy đoán dữ liệu thiếu |
 | `FR-AI-002` | AI | Phân loại giấy tờ | `CONFIRMED` | Tách riêng `行政`, `保険`, `税金` |
 | `FR-AI-003` | AI | Đánh giá mức độ quan trọng | `CONFIRMED` | AI đề xuất, người dùng có thể sửa; sắp hạn là trước 3 ngày |
@@ -146,6 +147,23 @@ Người dùng dùng camera để chụp giấy báo đóng bảo hiểm y tế 
 - `AC-DOC-002-04`: Việc kiểm tra không được khẳng định rằng AI chắc chắn đọc đúng.
 
 **TBD:** ngưỡng kỹ thuật chính xác của từng loại lỗi ảnh.
+
+### FR-SEC-001 - Rà soát thông tin cá nhân trước khi gửi AI
+
+**Trạng thái:** `PROPOSED` — yêu cầu xuyên suốt được đề xuất từ `KRL-SEC-001`, chưa phải cam kết pháp lý hoặc compliance.
+
+Người dùng phải có một bước Privacy Review trong `SCR-DOC-002` trước `API-DOC-001`. Review chỉ là lớp kiểm soát giao diện; Backend owner check, private storage và purge vẫn là ranh giới bảo mật bắt buộc.
+
+**Acceptance criteria đề xuất:**
+
+- `AC-SEC-001-01`: Không cho gửi AI khi Privacy Review chưa ở trạng thái `confirmed`.
+- `AC-SEC-001-02`: Nếu phát hiện candidate nhạy cảm, hiển thị lý do, preview che thông tin nếu có và lựa chọn hủy trước khi gửi.
+- `AC-SEC-001-03`: Chỉ gửi batch mà người dùng đã xác nhận; không tự động gửi hoặc tự động lưu bản che/masking.
+- `AC-SEC-001-04`: Preview và metadata phát hiện chỉ là transient, không được đưa vào log hoặc lưu dài hạn nếu chưa có quyết định riêng.
+- `AC-SEC-001-05`: Notification không chứa nguyên văn giấy tờ, ảnh, số định danh hoặc số tiền nhạy cảm.
+- `AC-SEC-001-06`: Xóa tài khoản không được hiển thị thành công trước khi xử lý dữ liệu theo lifecycle đã duyệt.
+
+**TBD:** detector chạy trên thiết bị hay Backend, My Number/định danh nhạy cảm sẽ block hoàn toàn hay chỉ cảnh báo, nội dung consent, quyền truy cập raw document của admin và retention của audit metadata.
 
 ### FR-AI-001 - Phân tích nội dung giấy tờ
 
