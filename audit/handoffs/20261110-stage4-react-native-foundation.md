@@ -103,7 +103,7 @@ Runtime evidence after the commit:
 - `GET http://10.108.1.127:8080/api/v1/health`: PASS, HTTP 200; measured warm request 10.206731 seconds on this host.
 - SQLite PHPUnit: PASS, 19 tests / 144 assertions, 01:04.679.
 - PostgreSQL PHPUnit: PASS, 3 tests / 14 assertions, 00:43.331.
-- Development database remained `kuralife|0|0|0|10`; no volume reset or destructive database command was used.
+- No volume reset or destructive database command was used. Final read-only inspection observed the existing local state `users=1|todos=0|payments=0|tokens=1`; this is not presented as a clean-database assertion.
 
 Classification of the external worktree changes:
 
