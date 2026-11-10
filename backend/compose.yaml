@@ -1,0 +1,58 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    working_dir: /var/www/html
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      DB_CONNECTION: ${DB_CONNECTION:-pgsql}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_DATABASE: ${DB_DATABASE:-kuralife}
+      DB_USERNAME: ${DB_USERNAME:-kuralife}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in backend/.env}
+      LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+      # Local Docker development runs the PHP CLI server against a Windows
+      # bind mount. Keep several requests from queueing behind one worker.
+      PHP_CLI_SERVER_WORKERS: ${PHP_CLI_SERVER_WORKERS:-4}
+    volumes:
+      - ./src:/var/www/html
+      - ./.env:/var/www/html/.env
+    ports:
+      - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["sh", "-lc", "exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          php -r "exit(str_contains(@file_get_contents('http://127.0.0.1:8000/api/v1/health') ?: '', '\"status\":\"ok\"') ? 0 : 1);"
+      interval: 10s
+      timeout: 15s
+      retries: 12
+      start_period: 15s
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-kuralife}
+      POSTGRES_USER: ${POSTGRES_USER:-kuralife}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in backend/.env}
+    ports:
+      - "127.0.0.1:${DB_PORT_HOST:-54329}:5432"
+    volumes:
+      - kuralife_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  kuralife_pgdata:
+    name: kuralife_pgdata
