@@ -2,7 +2,7 @@
 document_id: KRL-SEC-001
 document_name: セキュリティ・個人情報保護設計書（Privacy and Security Design）
 project_name: KuraLife
-version: 0.1
+version: 0.3
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -122,6 +122,22 @@ MVPでは新しいNavigation Screenを作らず、既存の「撮影画像確認
 
 `TBD`: My Number検出時に送信を完全Blockするか、`Send with warning`を許可するか。DetectorのFalse Positive/False Negativeと、書類解析に必要な領域の関係を確認してから決定する。
 
+### Stage 3 business API security contract
+
+- Every ToDo, Payment and Dashboard query is scoped from the authenticated principal; `user_id` is never accepted as an ownership input.
+- A Payment may link only to an active ToDo owned by the same principal. Cross-user resources return `404 RESOURCE_NOT_FOUND` to avoid existence disclosure.
+- ToDo soft delete and Payment unlink are one transaction. Payment deletion affects only the requested owner record and does not delete the linked ToDo history.
+- Dashboard totals are grouped by `currency_code`; no exchange-rate or bank-verification claim is made.
+- API responses expose no password, token, internal owner assignment or database exception details.
+
+### Stage 2 authentication security contract
+
+- API authentication uses Laravel Sanctum bearer tokens for the native client; web-session authentication is not the default API mechanism.
+- Access tokens receive an explicit 30-day `expires_at`; logout revokes the presented token, and expired tokens return `SESSION_EXPIRED` without exposing token material.
+- Authentication responses expose only the public user summary. Password hashes, bearer tokens, and internal authentication fields are excluded from API responses and application logging.
+- Register/login failures use stable JSON error codes. Login failures are rate-limited to five attempts per 15 minutes per shared email/IP key.
+- Account deletion remains deferred until the approved data-lifecycle deletion slice; no deletion success response is implemented in Stage 2.
+
 ### 6.3 追加UI State
 
 | State | Screen | 最低限の動作 |
@@ -222,4 +238,6 @@ Push本文は現行決定どおりToDo名と期限だけとする。金額、書
 
 | Version | Date | 内容 |
 |---|---|---|
+| 0.3 | 2026/11/09 | Stage 3 principal ownership, cross-user 404 policy, transactional unlink and currency-separated Dashboard security contract. |
+| 0.2 | 2026/11/09 | Stage 2 authentication security contract: bearer token expiry/revocation, response secrecy, rate limiting and deferred deletion boundary. |
 | 0.1 | 2026/11/06 | 初版。既存のPrivacy設計を横断整理し、Yomeruの参考画面からPrivacy Review、マスキング、AI状態およびErrorの論点を追加。未確定事項は`PROPOSED`/`TBD`として保持。 |

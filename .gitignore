@@ -1,2 +1,8 @@
 /tools/__pycache__/
 /_work/
+**/_work/
+
+# KuraLife local backend runtime and secrets
+/backend/.env
+/backend/src/.env
+/backend/src/vendor/

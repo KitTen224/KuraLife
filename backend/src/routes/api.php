@@ -1,0 +1,49 @@
+<?php
+
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\TodoController;
+use App\Http\Controllers\Api\V1\PaymentRecordController;
+use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Middleware\ApiAuthenticate;
+use App\Http\Middleware\LoginRateLimit;
+use App\Http\Middleware\RequestId;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('v1')->middleware(RequestId::class)->group(function (): void {
+    Route::get('/health', HealthController::class)->name('api.v1.health');
+
+    Route::prefix('auth')->group(function (): void {
+        Route::post('/register', [AuthController::class, 'register'])->name('api.v1.auth.register');
+        Route::post('/login', [AuthController::class, 'login'])
+            ->middleware(LoginRateLimit::class)
+            ->name('api.v1.auth.login');
+
+        Route::middleware(ApiAuthenticate::class)->group(function (): void {
+            Route::get('/session', [AuthController::class, 'session'])->name('api.v1.auth.session');
+            Route::post('/logout', [AuthController::class, 'logout'])->name('api.v1.auth.logout');
+        });
+    });
+
+    Route::middleware(ApiAuthenticate::class)->group(function (): void {
+        Route::get('/me', [ProfileController::class, 'show'])->name('api.v1.profile.show');
+        Route::patch('/me', [ProfileController::class, 'update'])->name('api.v1.profile.update');
+
+        Route::get('/dashboard', [DashboardController::class, 'show'])->name('api.v1.dashboard.show');
+        Route::get('/dashboard/payments', [DashboardController::class, 'payments'])->name('api.v1.dashboard.payments');
+
+        Route::get('/todos', [TodoController::class, 'index'])->name('api.v1.todos.index');
+        Route::post('/todos', [TodoController::class, 'store'])->name('api.v1.todos.store');
+        Route::get('/todos/{id}', [TodoController::class, 'show'])->whereNumber('id')->name('api.v1.todos.show');
+        Route::patch('/todos/{id}', [TodoController::class, 'update'])->whereNumber('id')->name('api.v1.todos.update');
+        Route::post('/todos/{id}/complete', [TodoController::class, 'complete'])->whereNumber('id')->name('api.v1.todos.complete');
+        Route::delete('/todos/{id}', [TodoController::class, 'destroy'])->whereNumber('id')->name('api.v1.todos.destroy');
+
+        Route::get('/payment-records', [PaymentRecordController::class, 'index'])->name('api.v1.payment-records.index');
+        Route::post('/payment-records', [PaymentRecordController::class, 'store'])->name('api.v1.payment-records.store');
+        Route::get('/payment-records/{id}', [PaymentRecordController::class, 'show'])->whereNumber('id')->name('api.v1.payment-records.show');
+        Route::patch('/payment-records/{id}', [PaymentRecordController::class, 'update'])->whereNumber('id')->name('api.v1.payment-records.update');
+        Route::delete('/payment-records/{id}', [PaymentRecordController::class, 'destroy'])->whereNumber('id')->name('api.v1.payment-records.destroy');
+    });
+});

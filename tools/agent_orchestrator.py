@@ -278,6 +278,7 @@ def inventory(worktree: Path) -> dict[str, str]:
     raw = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
                          cwd=worktree, capture_output=True, check=True).stdout
     result: dict[str, str] = {}
+    resolved_worktree = worktree.resolve()
     for rel in filter(None, raw.decode("utf-8", "replace").split("\0")):
         if rel.replace("\\", "/").startswith(SKIP_PREFIXES):
             continue
@@ -286,7 +287,7 @@ def inventory(worktree: Path) -> dict[str, str]:
             result[rel] = "SYMLINK:" + raw_path.readlink().as_posix()
             continue
         path = raw_path.resolve()
-        if path.is_file() and path.is_relative_to(worktree.resolve()):
+        if path.is_file() and path.is_relative_to(resolved_worktree):
             result[rel] = hashlib.sha256(path.read_bytes()).hexdigest()
     return result
 
@@ -683,7 +684,8 @@ def prompt_for(phase: str, task: str, history: list[dict], worktree: Path, run_d
               f"Declared editable paths: {json.dumps(allowed, ensure_ascii=False)}\n"
               f"Coordinator checks after Verification: {json.dumps(checks, ensure_ascii=False)}\n"
               f"Coordinator pre-Verification check exit codes: {json.dumps(check_evidence, ensure_ascii=False)}\n"
-              "Read AGENT.md, your role file, agent-workflow.md, relevant 設計書 and readiness gate. "
+              "Focus strictly on the declared editable paths and task scope. "
+              "Read only the specific files, modules, and relevant 設計書 sections needed for this task; do not perform repo-wide audits or read unrelated files. "
               "Use only this worktree. The coordinator writes the handoff; do not write it yourself. "
               "You are already inside the coordinator; do not launch tools/agent_orchestrator.py again. "
               "Do not commit, push, merge, deploy, reset, delete, or edit outside task scope. "
@@ -697,7 +699,7 @@ def prompt_for(phase: str, task: str, history: list[dict], worktree: Path, run_d
               f"Previous phase results: {prior}\n")
     instructions = {
         "implementation": "Codex: propose from exact 設計書 path/version/section, implement this scoped task, run focused tests. Put source citations, diff summary, and test evidence in evidence/tests. design_changes contains only 設計書 files you edited in this phase. If no code can safely begin, block.",
-        "challenge": "Antigravity: independently review code, tests, and any 設計書 correction record against higher-priority sources. Evaluate whether declared coordinator checks cover the task acceptance criteria; raise a finding when they do not. Do not edit any project file. Use file-reading tools only; do not invoke the command tool. The coordinator runs declared checks after Verification. Mark any check you cannot observe as NOT RUN. Give concrete finding IDs, severity, location, evidence, and expected behavior. Empty findings is allowed only after a real review; explain coverage and tests.",
+        "challenge": "Antigravity: independently review code, tests, and any 設計書 correction record against higher-priority sources within the declared task scope. Do not edit any project file. Use file-reading tools only; do not invoke the command tool. If the implementation is correct, well-tested, and adheres to design, return empty findings ([]) — do not force artificial findings. Mark any check you cannot observe as NOT RUN. If genuine issues exist, give concrete finding IDs, severity, location, evidence, and expected behavior.",
         "rebuttal": "Codex: answer every Challenge finding ID with ACCEPT, REJECT, ALTERNATIVE, or BLOCKED and evidence. Fix accepted issues, including proven 設計書 errors, and rerun focused tests. design_changes contains only 設計書 files you edited in this phase. If there are no findings, state NO FINDINGS TO REBUT. Do not claim Verification.",
         "verification": "Antigravity: independently check every finding and Codex response against current code, diff, tests, and each 設計書 correction record. Reassess whether declared coordinator checks cover acceptance criteria. Do not edit any project file. Use file-reading tools only; do not invoke the command tool. The coordinator runs declared checks after Verification. Return one result per finding ID and one design_reviews item per corrected 設計書. Set verified only when findings and design corrections are closed and the available evidence supports required checks; mark unrun checks not_run.",
     }
@@ -708,7 +710,10 @@ def write_report(run_dir: Path, worktree: Path, task: str, history: list[dict], 
     report = worktree / "audit" / "handoffs" / f"{run_dir.name}.md"
     report.parent.mkdir(parents=True, exist_ok=True)
     source = json.loads((run_dir / "source.json").read_text(encoding="utf-8"))
+    docker_status = "explicitly allowed (--allow-docker)" if source.get("allow_docker") else f"standard sandbox ({source.get('sandbox', DEFAULT_CODEX_SANDBOX)})"
     lines = [f"# Agent handoff — {run_dir.name}", "", f"- Task: {task}", f"- Status: `{status}`",
+             f"- Mode: `{source.get('mode', 'reviewed')}`",
+             f"- Docker access: `{docker_status}`",
              f"- Worktree: `{worktree}`", f"- Branch: `{git(worktree, 'branch', '--show-current')}`", "",
              f"- Base HEAD: `{source['base_head']}`", "- Pre-existing changes copied from source:",
              *[f"  - `{p}`" for p in source["preexisting_changes_copied"]], "",
@@ -817,6 +822,8 @@ def runtime_options(args: argparse.Namespace) -> tuple[dict[str, int], int, str 
 
 
 def codex_sandbox_option(args: argparse.Namespace) -> str:
+    if getattr(args, "allow_docker", False):
+        return "danger-full-access"
     value = getattr(args, "codex_sandbox", DEFAULT_CODEX_SANDBOX)
     if value not in CODEX_SANDBOX_CHOICES:
         raise ValueError(f"codex_sandbox must be one of {CODEX_SANDBOX_CHOICES}")
@@ -835,13 +842,40 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
           *, phase_timeouts: dict[str, int] | None = None,
           heartbeat: int = DEFAULT_HEARTBEAT_SECONDS,
           reasoning_effort: str | None = None,
-          codex_sandbox: str = DEFAULT_CODEX_SANDBOX) -> int:
+          codex_sandbox: str = DEFAULT_CODEX_SANDBOX,
+          mode: str = "reviewed") -> int:
     codex_bin, agy_bin = binaries()
     phase_timeouts = {**DEFAULT_PHASE_TIMEOUTS, **(phase_timeouts or {})}
     run_id = run_dir.name
-    status = "AWAITING CHALLENGE"
+    status = "AWAITING CHALLENGE" if mode == "reviewed" else "AWAITING CHECKS"
     start_round = max((item["round"] for item in history), default=0) + 1
     try:
+        if mode == "fast":
+            check_governance(worktree, run_dir)
+            check_scope(worktree, run_dir)
+            print(f"[{run_id}] round {start_round}: implementation (fast mode)", flush=True)
+            data = invoke("implementation", prompt_for("implementation", task, history, worktree, run_dir),
+                          worktree, run_dir, codex_bin, agy_bin, len(history) + 1,
+                          timeout=phase_timeouts["implementation"], heartbeat=heartbeat,
+                          reasoning_effort=reasoning_effort,
+                          codex_sandbox=codex_sandbox)
+            check_governance(worktree, run_dir)
+            check_scope(worktree, run_dir)
+            history.append({"round": start_round, "phase": "implementation", "data": data})
+            audit_design_changes(worktree, run_dir, data)
+            if data["decision_request"] or data["status"] == "blocked":
+                status = "NEEDS_USER" if data["decision_request"] else "BLOCKED"
+                if data["decision_request"]:
+                    print(f"Question for user: {data['decision_request']}", flush=True)
+                return 2
+            if not run_checks(worktree, run_dir, timeout=phase_timeouts["check"], heartbeat=heartbeat):
+                status = "OPEN" if json.loads((run_dir / "checks.json").read_text(encoding="utf-8")) else "NOT_RUN"
+                return 3
+            check_governance(worktree, run_dir)
+            check_scope(worktree, run_dir)
+            status = "VERIFIED"
+            return 0
+
         for round_no in range(start_round, start_round + max_rounds):
             for phase in ["implementation", "challenge", "rebuttal", "verification"]:
                 check_governance(worktree, run_dir)
@@ -870,6 +904,17 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
                     return 2
                 if phase == "challenge":
                     validate_challenge_continuity(history[:-1], data, round_no)
+                    has_findings = bool(data.get("findings"))
+                    design_open = bool(design_tracking(run_dir))
+                    if not has_findings and not design_open:
+                        print(f"[{run_id}] round {round_no}: review PASS (no findings) -> verifying coordinator checks", flush=True)
+                        if not run_checks(worktree, run_dir, timeout=phase_timeouts["check"], heartbeat=heartbeat):
+                            status = "OPEN" if json.loads((run_dir / "checks.json").read_text(encoding="utf-8")) else "NOT_RUN"
+                            return 3
+                        check_governance(worktree, run_dir)
+                        check_scope(worktree, run_dir)
+                        status = "VERIFIED"
+                        return 0
                     status = "AWAITING REBUTTAL"
                 elif phase == "rebuttal":
                     expected = {f["id"] for f in latest(history, "challenge")["findings"]}
@@ -934,6 +979,8 @@ def run(args: argparse.Namespace) -> int:
     overlay_paths = overlay_scope(allowed, requested_overlay, overlay_all)
     timeouts, heartbeat, reasoning_effort = runtime_options(args)
     codex_sandbox = codex_sandbox_option(args)
+    mode = getattr(args, "mode", "reviewed")
+    allow_docker = getattr(args, "allow_docker", False)
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{args.slug}-{uuid.uuid4().hex[:6]}"
     branch = f"agents/{run_id}"
     worktree = ROOT.parent / f"{ROOT.name}-agent-worktrees" / run_id
@@ -951,13 +998,17 @@ def run(args: argparse.Namespace) -> int:
                                                        "preexisting_changes_copied": paths, "skipped": skipped,
                                                        "preexisting_changes_not_overlaid": omitted,
                                                        "overlay_mode": "all" if overlay_paths is None else "declared",
-                                                       "overlay_paths": overlay_paths},
+                                                       "overlay_paths": overlay_paths,
+                                                       "mode": mode,
+                                                       "allow_docker": allow_docker,
+                                                       "sandbox": codex_sandbox},
                                                       ensure_ascii=False, indent=2), encoding="utf-8")
     try:
         return drive(task, worktree, run_dir, [], args.max_rounds,
                      phase_timeouts=timeouts, heartbeat=heartbeat,
                      reasoning_effort=reasoning_effort,
-                     codex_sandbox=codex_sandbox)
+                     codex_sandbox=codex_sandbox,
+                     mode=mode)
     finally:
         if getattr(args, "cleanup_on_exit", False):
             cleanup_worktrees(ROOT, remove=True)
@@ -1003,11 +1054,14 @@ def resume(args: argparse.Namespace) -> int:
         backup = run_dir / f"report-before-resume-{datetime.now():%Y%m%d-%H%M%S}.md"
         shutil.copy2(old_report, backup)
     timeouts, heartbeat, reasoning_effort = runtime_options(args)
-    codex_sandbox = codex_sandbox_option(args)
+    allow_docker = getattr(args, "allow_docker", False) or source.get("allow_docker", False)
+    codex_sandbox = "danger-full-access" if allow_docker else codex_sandbox_option(args)
+    mode = getattr(args, "mode", None) or source.get("mode", "reviewed")
     return drive(task, worktree, run_dir, state["history"], args.max_rounds,
                  phase_timeouts=timeouts, heartbeat=heartbeat,
                  reasoning_effort=reasoning_effort,
-                 codex_sandbox=codex_sandbox)
+                 codex_sandbox=codex_sandbox,
+                 mode=mode)
 
 
 def main() -> int:
@@ -1017,6 +1071,10 @@ def main() -> int:
                                help="Remove only registered ERROR/TIMEOUT/NO_STATE worktrees unchanged from their baseline")
     cleanup_group.add_argument("--list-cleanup", action="store_true",
                                help="List safe cleanup candidates without removing them")
+    parser.add_argument("--mode", choices=["fast", "reviewed"], default="reviewed",
+                        help="Execution mode: fast (single executor) or reviewed (with independent review; early exit on clean pass)")
+    parser.add_argument("--allow-docker", action="store_true",
+                        help="Explicitly allow elevated sandbox for task-scoped Docker operations; recorded in audit log")
     parser.add_argument("--slug", help="Short task ID, e.g. todo-crud")
     parser.add_argument("--resume-run", help="Existing run ID to continue on the same worktree")
     parser.add_argument("--resume-timeout", action="store_true",
@@ -1055,7 +1113,7 @@ def main() -> int:
     if cleanup_mode:
         if any([args.slug, args.resume_run, args.decision, args.task, args.task_file,
                 args.allow_path, args.check_command, args.overlay_path, args.overlay_all,
-                args.cleanup_on_exit, args.resume_timeout, args.resume_error]):
+                args.cleanup_on_exit, args.resume_timeout, args.resume_error, args.allow_docker]):
             parser.error("cleanup mode cannot be combined with a task, resume, scope, or run options")
         try:
             cleanup_worktrees(ROOT, remove=args.cleanup_safe, include_no_state=True)

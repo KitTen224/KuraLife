@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.9
+version: 0.11
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -343,6 +343,37 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 
 `MOD-AUTH-001`でConfirm後だけ実行する。SuccessではSessionを無効化しLoginへ戻る。ToDo、Invoice imageおよびAccount関連データの削除は同じDeletion jobで扱う。
 
+### Stage 3 implementation contract
+
+Stage 3 uses the existing `/api/v1` envelope and Sanctum ownership boundary.
+
+- `POST /todos` is the manual durable ToDo creation endpoint for Stage 3. AI Candidate save is deferred until the analysis/session dependency exists and is not implemented here.
+- ToDo list supports `view=all|overdue|due_soon|completed`, `sort=due_at_asc|importance_desc|created_at_desc`, and pagination with a maximum of 20 records per page. `due_at` is date-only; `due_soon` means today through today + 3 days in `Asia/Tokyo`.
+- ToDo completion is `POST /todos/{id}/complete` and is idempotent. Reopen is not exposed because the current confirmed API contract has no reopen transition. Delete is soft delete and unlinks Payment records in the same transaction; history remains.
+- Manual Payment CRUD uses `POST/GET /payment-records`, `GET/PATCH/DELETE /payment-records/{id}`. `billing_month` is `YYYY-MM` at the API boundary and is stored as the first day of that month. Multiple records per month and independent records with `todo_id=null` are allowed.
+- Payment state is `unpaid|paid_by_user|unconfirmed`; `paid_by_user` is a user assertion only, never bank verification. `amount_minor` and `currency_code` are stored as exact integer/ISO-4217-style code pairs; Dashboard never mixes currencies.
+- `GET /dashboard` returns `priority_summary`, maximum-five `todo_preview` upcoming/overdue lists, and a monthly `payment_summary`. `GET /dashboard/payments` is the paginated monthly history view.
+
+### Stage 2 implementation contract
+
+The current Auth/Profile implementation resolves technical details without
+changing the MVP boundary:
+
+- Mobile API authentication is Laravel Sanctum bearer-token authentication.
+  Issued tokens have an explicit 30-day `expires_at`; web sessions are not the
+  native mobile API authentication boundary.
+- Register and profile responses expose only the public user summary
+  (`user_id`, normalized `email`, `display_name`, `account_status`) and the
+  access-token fields required at register/login. Password hashes and token
+  records are never serialized.
+- Validation errors use `422 VALIDATION_ERROR`; duplicate normalized email uses
+  `409 EMAIL_ALREADY_EXISTS`; invalid credentials use `401 INVALID_CREDENTIALS`;
+  missing/revoked credentials use `401 UNAUTHENTICATED`; expired credentials
+  use `401 SESSION_EXPIRED`; five failed credentials in fifteen minutes use
+  `429 AUTH_RATE_LIMITED`.
+- `DELETE /api/v1/me` remains deferred until the data-lifecycle/account-
+  deletion slice. Stage 2 does not expose a success response for deletion.
+
 ## 7. Error・復帰仕様
 
 | HTTP | Code | Clientの動作 |
@@ -408,6 +439,8 @@ Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuo
 
 ## 12. 改訂履歴
 
+| 0.10 | 2026/11/09 | Stage 2 Authentication/Profile contract: Sanctum bearer token expiry, auth/profile endpoints, error codes, rate-limit boundary and account-deletion deferral. |
+| 0.11 | 2026/11/09 | Stage 3 manual ToDo/Payment CRUD, Dashboard summary, date-only due logic, pagination and ownership contract. |
 | 0.9 | 2026/11/06 | `FR-SEC-001`を参照するPrivacy Review request、Backend再検証、Provider前拒否、Privacy traceabilityを追加。検出・Masking・Block範囲は`PROPOSED/TBD`。 |
 
 | Version | Date | 内容 |

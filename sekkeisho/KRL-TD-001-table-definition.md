@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 0.8
+version: 1.0
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -77,6 +77,21 @@ Laravel Sanctumの`personal_access_tokens`、Queueの`jobs`/`failed_jobs`およ�
 | `user_devices` | `id uuid`, `user_id`, `device_key_hash`, `platform`, `push_token_encrypted`, `push_token_hash`, `os_permission_status`, `token_updated_at`, `last_seen_at`, `revoked_at` | PK `id`、FK User CASCADE、UNIQUE `user_id + device_key_hash`。Tokenは暗号化保存、比較用HashはKeyed HMAC。有効TokenはUserをまたいで一Owner。 |
 | `notification_settings` | `user_id`, `app_notification_enabled boolean DEFAULT true`, timestamps | PK/FK User CASCADE。OS Permissionとは分離し、許可前は送信しない。 |
 | `notification_rules` | `id uuid`, `user_id`, `rule_code`, `lead_days`, `enabled`, timestamps | FK User CASCADE、UNIQUE `user_id + rule_code + lead_days`。MVP Seedは`3/1`有効、追加日数はSeedしない。 |
+
+Stage 2 local migration note: the Stage 1 Laravel baseline already created
+`users.id` as an auto-incrementing integer. The local additive schema therefore
+uses `foreignId('user_id')` for `user_profiles` and Sanctum's matching integer
+tokenable key. A future new production schema must decide UUID alignment before
+cloud migration; this implementation does not rewrite or reset the local DB.
+
+### Stage 3 local implementation note
+
+Stage 3 adds the Category/Importance master tables and the `todos`,
+`todo_events` and `payment_records` tables. The local migrations use integer
+foreign keys to the existing Laravel `users.id`; the documented production UUID
+alignment gate remains unresolved until the pre-cloud schema decision. Payment
+uses nullable `todo_id` with `ON DELETE SET NULL` as a database safety net, while
+soft-deleting a ToDo performs the required unlink in the application transaction.
 
 ### 4.2 Master code
 
@@ -228,4 +243,6 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: Record単独操作とSoft Delete時Unlink、ImageのRecord参照、5分View URLを定義。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: Device Token管理、Device別Delivery、FCM受理/Retry/CancelのConstraintを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B6/NEW-04: 5分の固定Session期限、Server側Purge対象Index、Storage削除確認と失敗時の再試行を定義。 |
+| 1.0 | 2026/11/09 | Stage 3 Category/Importance, ToDo, ToDoEvent and PaymentRecord tables with local integer FK compatibility. |
+| 0.9 | 2026/11/09 | Stage 2 local migration compatibility with the existing integer users.id documented; no destructive rewrite. |
 | 0.8 | 2026/11/06 | `analysis_sessions`へPrivacy Review status/Masking metadataとCHECKを追加し、Transient/Purge/Backend再検証ルールを同期。 |

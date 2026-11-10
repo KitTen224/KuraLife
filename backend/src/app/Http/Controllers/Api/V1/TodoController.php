@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Models\PaymentRecord;
+use App\Models\Todo;
+use App\Support\ApiResponse;
+use App\Support\TodoPresenter;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+
+final class TodoController
+{
+    public function index(Request $request): JsonResponse
+    {
+        $validator = Validator::make($request->query(), [
+            'view' => ['sometimes', 'in:all,overdue,due_soon,completed'],
+            'sort' => ['sometimes', 'in:due_at_asc,importance_desc,created_at_desc'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:20'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->validationError($request, $validator);
+        }
+
+        $today = CarbonImmutable::now('Asia/Tokyo')->toDateString();
+        $dueSoonEnd = CarbonImmutable::now('Asia/Tokyo')->addDays(3)->toDateString();
+        $view = (string) $request->query('view', 'all');
+        $query = $request->user()->todos();
+
+        if ($view === 'completed') {
+            $query->where('status_code', 'completed');
+        } else {
+            $query->where('status_code', 'open');
+            if ($view === 'overdue') {
+                $query->whereNotNull('due_at')->whereDate('due_at', '<', $today);
+            } elseif ($view === 'due_soon') {
+                $query->whereBetween('due_at', [$today, $dueSoonEnd]);
+            }
+        }
+
+        $this->applySort($query, (string) $request->query('sort', 'due_at_asc'));
+        $page = $query->paginate((int) $request->query('per_page', 20));
+
+        return ApiResponse::success(
+            $request,
+            ['todos' => $page->getCollection()->map(fn (Todo $todo): array => TodoPresenter::summary($todo))->values()->all()],
+            200,
+            [
+                'current_page' => $page->currentPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+                'last_page' => $page->lastPage(),
+                'view' => $view,
+            ],
+        );
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->all();
+        $validator = Validator::make($data, $this->writeRules(false));
+        if ($validator->fails()) {
+            return $this->validationError($request, $validator);
+        }
+
+        $data = $validator->validated();
+        $businessErrors = $this->businessErrors($data);
+        if ($businessErrors !== []) {
+            return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $businessErrors);
+        }
+
+        $todo = DB::transaction(function () use ($request, $data): Todo {
+            $todo = $request->user()->todos()->create([
+                'title' => $data['title'],
+                'action' => $data['action'] ?? null,
+                'category_code' => $data['category_code'] ?? 'unknown',
+                'importance_code' => $data['importance_code'] ?? 'unknown',
+                'due_at' => $data['due_at'] ?? null,
+                'amount_minor' => $data['amount_minor'] ?? null,
+                'currency_code' => $data['currency_code'] ?? null,
+                'status_code' => 'open',
+                'created_from' => 'manual',
+            ]);
+            $this->event($todo, $request, 'created');
+
+            return $todo;
+        });
+
+        return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo)], 201);
+    }
+
+    public function show(Request $request, int $id): JsonResponse
+    {
+        $todo = $this->ownedTodo($request, $id);
+        if ($todo === null) {
+            return $this->notFound($request);
+        }
+
+        return ApiResponse::success($request, ['todo' => TodoPresenter::detail($todo)]);
+    }
+
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $todo = $this->ownedTodo($request, $id);
+        if ($todo === null) {
+            return $this->notFound($request);
+        }
+
+        $validator = Validator::make($request->all(), $this->writeRules(true));
+        if ($validator->fails()) {
+            return $this->validationError($request, $validator);
+        }
+
+        $data = $validator->validated();
+        $businessErrors = $this->businessErrors(array_merge($todo->only([
+            'amount_minor', 'currency_code',
+        ]), $data));
+        if ($businessErrors !== []) {
+            return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $businessErrors);
+        }
+
+        DB::transaction(function () use ($todo, $data, $request): void {
+            $todo->fill($data);
+            $todo->save();
+            $this->event($todo, $request, 'updated');
+        });
+
+        return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo->fresh())]);
+    }
+
+    public function complete(Request $request, int $id): JsonResponse
+    {
+        $todo = $this->ownedTodo($request, $id);
+        if ($todo === null) {
+            return $this->notFound($request);
+        }
+
+        if ($todo->status_code === 'completed') {
+            return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo)]);
+        }
+
+        DB::transaction(function () use ($todo, $request): void {
+            $todo->update(['status_code' => 'completed', 'completed_at' => now()]);
+            $this->event($todo, $request, 'completed');
+        });
+
+        return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo->fresh())]);
+    }
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $todo = $this->ownedTodo($request, $id);
+        if ($todo === null) {
+            return $this->notFound($request);
+        }
+
+        DB::transaction(function () use ($todo, $request): void {
+            $todo->update(['status_code' => 'deleted']);
+            $todo->delete();
+            PaymentRecord::query()->where('user_id', $request->user()->getKey())->where('todo_id', $todo->getKey())->update(['todo_id' => null]);
+            $this->event($todo, $request, 'deleted');
+        });
+
+        return ApiResponse::success($request, ['deleted' => true]);
+    }
+
+    private function writeRules(bool $partial): array
+    {
+        $required = $partial ? 'sometimes' : 'required';
+
+        return [
+            'title' => [$required, 'string', 'max:200'],
+            'action' => ['sometimes', 'nullable', 'string'],
+            'category_code' => ['sometimes', 'string', 'exists:categories,code'],
+            'importance_code' => ['sometimes', 'string', 'exists:importance_levels,code'],
+            'due_at' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
+            'amount_minor' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'currency_code' => ['sometimes', 'nullable', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+        ];
+    }
+
+    private function businessErrors(array $data): array
+    {
+        $errors = [];
+        $amount = $data['amount_minor'] ?? null;
+        $currency = $data['currency_code'] ?? null;
+        if (($amount === null) !== ($currency === null)) {
+            $errors['amount_minor'][] = 'amount_minor and currency_code must be provided together.';
+            $errors['currency_code'][] = 'currency_code and amount_minor must be provided together.';
+        }
+
+        return $errors;
+    }
+
+    private function applySort(Builder|HasMany $query, string $sort): void
+    {
+        if ($sort === 'importance_desc') {
+            $query->orderByRaw("CASE importance_code WHEN 'high' THEN 3 WHEN 'medium' THEN 2 WHEN 'low' THEN 1 ELSE 0 END DESC")->orderBy('created_at', 'desc');
+        } elseif ($sort === 'created_at_desc') {
+            $query->orderByDesc('created_at');
+        } else {
+            if (DB::connection()->getDriverName() === 'pgsql') {
+                $query->orderByRaw('due_at ASC NULLS LAST');
+            } else {
+                $query->orderByRaw('due_at IS NULL')->orderBy('due_at');
+            }
+            $query->orderByDesc('created_at');
+        }
+    }
+
+    private function event(Todo $todo, Request $request, string $type): void
+    {
+        $todo->events()->create([
+            'user_id' => $request->user()->getKey(),
+            'event_type' => $type,
+            'event_at' => now(),
+        ]);
+    }
+
+    private function ownedTodo(Request $request, int $id): ?Todo
+    {
+        return $request->user()->todos()->whereKey($id)->first();
+    }
+
+    private function notFound(Request $request): JsonResponse
+    {
+        return ApiResponse::error($request, 'RESOURCE_NOT_FOUND', 'The requested resource was not found.', 404);
+    }
+
+    private function validationError(Request $request, $validator): JsonResponse
+    {
+        return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $validator->errors()->toArray());
+    }
+}

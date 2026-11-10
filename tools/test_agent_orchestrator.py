@@ -479,13 +479,65 @@ class OrchestratorTests(unittest.TestCase):
                 self.assertIn("Choose A", invoke.call_args_list[0].args[1])
             state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["status"], "VERIFIED")
-            self.assertEqual(len(state["history"]), 5)
+            self.assertEqual(len(state["history"]), 3)  # Early exit on clean review (1 blocked + 1 impl + 1 clean challenge)
             state["status"] = "ERROR"
             (run_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
             with patch.object(o, "ROOT", root):
                 with self.assertRaisesRegex(ValueError, "cannot resume automatically"):
                     o.resume(SimpleNamespace(resume_run=run_dir.name, decision=None, max_rounds=1))
             self.assertTrue(worktree.resolve().is_relative_to(Path(temp).resolve()))
+            shell(root, "git", "worktree", "remove", "--force", str(worktree))
+
+    def test_fast_mode_single_turn_verified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            shell(root, "git", "init", "-b", "main")
+            (root / "AGENT.md").write_text("instructions\n", encoding="utf-8")
+            shell(root, "git", "add", "AGENT.md")
+            shell(root, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                  "commit", "-m", "initial")
+            args = SimpleNamespace(slug="fast-task", task="Fast implementation", task_file=None,
+                                   mode="fast", max_rounds=1, allow_path=["code.txt"],
+                                   check_command=['python -c "print(1)"'])
+            with patch.object(o, "ROOT", root), patch.object(o.shutil, "which", return_value="fake-cli"), \
+                 patch.object(o, "invoke", return_value=answer()) as invoke:
+                self.assertEqual(o.run(args), 0)
+                self.assertEqual(invoke.call_count, 1)  # Only 1 implementation call!
+            run_dir = next((root / "_work" / "agent-runs").iterdir())
+            source = json.loads((run_dir / "source.json").read_text(encoding="utf-8"))
+            self.assertEqual(source["mode"], "fast")
+            self.assertFalse(source["allow_docker"])
+            self.assertEqual(source["sandbox"], "workspace-write")
+            state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+            self.assertEqual(state["status"], "VERIFIED")
+            self.assertEqual(len(state["history"]), 1)
+            worktree = Path(source["worktree"])
+            shell(root, "git", "worktree", "remove", "--force", str(worktree))
+
+    def test_allow_docker_flag_elevates_sandbox_and_records_manifest(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            shell(root, "git", "init", "-b", "main")
+            (root / "AGENT.md").write_text("instructions\n", encoding="utf-8")
+            shell(root, "git", "add", "AGENT.md")
+            shell(root, "git", "-c", "user.name=Test", "-c", "user.email=test@example.com",
+                  "commit", "-m", "initial")
+            args = SimpleNamespace(slug="docker-task", task="Docker test", task_file=None,
+                                   mode="fast", allow_docker=True, max_rounds=1, allow_path=["code.txt"],
+                                   check_command=['python -c "print(1)"'])
+            with patch.object(o, "ROOT", root), patch.object(o.shutil, "which", return_value="fake-cli"), \
+                 patch.object(o, "invoke", return_value=answer()) as invoke:
+                self.assertEqual(o.run(args), 0)
+                self.assertEqual(invoke.call_args.kwargs.get("codex_sandbox"), "danger-full-access")
+            run_dir = next((root / "_work" / "agent-runs").iterdir())
+            source = json.loads((run_dir / "source.json").read_text(encoding="utf-8"))
+            self.assertTrue(source["allow_docker"])
+            self.assertEqual(source["sandbox"], "danger-full-access")
+            worktree = Path(source["worktree"])
+            report = worktree / "audit" / "handoffs" / f"{run_dir.name}.md"
+            self.assertIn("explicitly allowed (--allow-docker)", report.read_text(encoding="utf-8"))
             shell(root, "git", "worktree", "remove", "--force", str(worktree))
 
 

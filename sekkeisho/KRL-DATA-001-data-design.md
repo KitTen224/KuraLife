@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 0.8
+version: 1.0
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -96,6 +96,24 @@ User
 | UserDevice | `device_id`, `user_id`, `device_key_hash`, `platform`, encrypted `push_token`, `push_token_hash`, `os_permission_status`, `token_updated_at`, `last_seen_at`, `revoked_at` | User 1:N。Tokenは暗号化し、比較用HashはKeyed HMAC。OS PermissionはApp設定と分離する。同一Tokenの有効Ownerを一人に限定する。 |
 | NotificationSetting | `user_id`, `app_notification_enabled` | Userと1:1。MVP初期値はONだが、OS Permissionを得るまでは送信しない。Permission拒否でもToDoをBlockしない。 |
 | NotificationRule | `rule_id`, `user_id`, `rule_code`, `lead_days`, `enabled` | User 1:N。MVPは3日・1日を有効にSeedし、ProfileではApp全体のON/OFFを操作する。追加日数は本Batchで増やさない。 |
+
+Stage 2 implementation uses the existing Laravel foundation's integer
+`users.id` and matching `user_profiles.user_id` foreign key so additive
+migrations do not rewrite the already-running local schema. UUID alignment for
+a new production schema remains a pre-cloud migration decision. The API still
+uses `user_id` as an opaque response value and enforces ownership server-side.
+
+### Stage 3 implementation contract
+
+The local Stage 3 schema adds `categories`, `importance_levels`, `todos`,
+`todo_events` and `payment_records` using the existing integer `users.id`
+compatibility shape. ToDo `due_at` is a date-only value with no fabricated time;
+overdue and due-soon calculations use the server `Asia/Tokyo` calendar date.
+ToDo deletion is soft delete plus transactional Payment unlink. Payment records
+remain durable, may be unlinked, may repeat in the same month, and use
+`amount_minor` plus `currency_code` without cross-currency aggregation. Account
+deletion, InvoiceImage, NotificationDelivery and AI Candidate persistence remain
+outside Stage 3.
 
 ### 4.2 Analysis transient data
 
@@ -246,4 +264,6 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.5 | 2026/10/30 | Round 1 B4/F11/F13: PaymentRecordの独立Lifecycle、ToDo Soft Delete時のUnlink、Image行Linkと5分signed URLを定義。 |
 | 0.6 | 2026/10/30 | Round 1 B5/F03: FCM Device、09:00 JSTのDelivery、Retry/Cancel/OverdueとProvider受理状態を定義。 |
 | 0.7 | 2026/10/30 | Round 1 B6/NEW-04: Client終了に依存しない期限判定、Storage Object先行削除、再試行と保存済みToDo保護を定義。 |
+| 1.0 | 2026/11/09 | Stage 3 ToDo/Payment/Dashboard lifecycle, date-only due dates, transactional Payment unlink and currency-separated totals. |
+| 0.9 | 2026/11/09 | Stage 2 local integer user-id compatibility documented; production UUID alignment remains a pre-cloud gate. |
 | 0.8 | 2026/11/06 | AnalysisSessionへPrivacy Review status/Masking metadataのTransient設計を追加し、Data lifecycleとAccess controlを`KRL-SEC-001`と同期。Detector、Block範囲、Retentionは`PROPOSED/TBD`。 |

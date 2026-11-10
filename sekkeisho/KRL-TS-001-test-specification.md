@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 0.9
+version: 1.0
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -143,6 +143,16 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AI-017 | 書類分類 | 行政、保険、税金、住居・家賃、公共料金、学校関係の文書と分類が不明な文書を`kuralife-ai-result-v2`で解析する。旧v1または未知codeも注入する。 | 7 codeが`KRL-DATA-001` §4.0のLabel、`API-DOC-002`、Candidate、User確認後のToDoと一致する。`unknown`でもReview可能。旧v1・未知codeは成功として返さない。行政・保険・税金を統合しない。 |
 | TC-AI-018 | 重要度と近日期限 | 原文に根拠がある/ない重要な通知を解析し、Userが重要度を修正する。`due_at`まで3日/4日の未完了ToDoを表示する。 | 根拠不足は`unknown/未判定`で`高`を推測しない。User修正を保存し、3日以内だけ近日期限と表示する。AI判定のみで自動保存しない。 |
 
+### Stage 3 implementation execution contract
+
+The Stage 3 implementation maps to the existing ToDo, Payment and Dashboard
+cases in this document. Execution evidence must include manual CRUD, complete
+idempotency, soft-delete unlink, cross-user isolation, multiple same-month
+records, payment-state/date/amount validation, separate currency totals, and
+real HTTP requests. The documented test-case status remains `NOT RUN` until an
+independent review records its own verification; local PHPUnit results are
+implementation evidence only.
+
 ## 9. Functional test cases - ToDo, Payment, Dashboard and Invoice image
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
@@ -271,4 +281,5 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment個別操作、Record/ToDo/Image lifecycle、5分URLのOwner・Expiry Testを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST、Device lifecycle、FCM Retry/Cancel/Overdue、実機受信Testを追加。 |
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill、期限後のAPI/Job拒否、Storage削除失敗・再試行・保存済みToDo保護をTestへ追加。 |
+| 1.0 | 2026/11/09 | Stage 3 implementation execution contract and evidence boundary for ToDo, Payment and Dashboard. |
 | 0.9 | 2026/11/06 | `FR-SEC-001`と`KRL-SEC-001`のPrivacy Review gate、`TC-PRIV-001〜007`、Log/Purge/Notification/Admin boundaryのTestを追加。全件`NOT RUN`、未確定のDetector/Block範囲は`TBD`。 |
