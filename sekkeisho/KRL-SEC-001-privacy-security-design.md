@@ -2,7 +2,7 @@
 document_id: KRL-SEC-001
 document_name: セキュリティ・個人情報保護設計書（Privacy and Security Design）
 project_name: KuraLife
-version: 0.3
+version: 0.4
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - review
 | プロジェクト名 | KuraLife |
 | 文書名 | セキュリティ・個人情報保護設計書（Privacy and Security Design） |
 | 文書コード | KRL-SEC-001 |
-| バージョン | 0.1 |
+| バージョン | 0.4 |
 | 作成日 | 2026/11/06 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -166,7 +166,8 @@ Admin/Operatorの例外権限は`TBD`とする。FigmaのAdmin画面を見たこ
 
 | Data | 現行Lifecycle | Privacy上の注意 |
 |---|---|---|
-| Camera/Local review | Review終了、Cancel、App終了またはBackground 5分超過まで | Secure cache/Local encryptionの詳細は`TBD`。 |
+| Camera/Local review | Review終了、Cancel、App終了またはBackground 5分超過まで | Stage 5 Mockはin-memory stateを使い、raw image/original textをAsyncStorageまたは長期DBへ保存しない。Secure cache/Local encryptionの詳細は`TBD`。 |
+| Stage 5 Candidate draft | Candidate Review終了、Cancel、Logout、User session切替またはApp終了までのin-memory transient state | Final Save前はSaved ToDoではない。App termination後の復元を保証しない。Candidate draftの長期Retentionは作らない。 |
 | AnalysisSession/Page/Candidate | `expires_at = created_at + 5分`。Cancel/Expired/Logout/DeleteでTerminal化・Purge。 | Server PurgeはAppの起動状態に依存しない。 |
 | Saved ToDo/Payment/Profile | 現行設計ではLong-term。 | 業務上の正式Retentionは`TBD`。User Deleteを削除起点とする。 |
 | InvoiceImage | Userが選択した場合だけ保存。Private bucket、Signed URL 300秒。 | URLをDB、LogまたはListへ保存しない。 |
@@ -233,11 +234,13 @@ Push本文は現行決定どおりToDo名と期限だけとする。金額、書
 - [ ] Account deletionにRevoke、Object deletion、RetryおよびBackup policyがある。
 - [ ] Test evidenceにPassword、Token、Raw imageまたは実在PIIを残さない。
 - [ ] `PROPOSED`/`TBD`をProduction実装前に確認する。
+- [ ] Stage 5 Mockのraw image、original text、Candidate draftがAsyncStorage、Log、長期DBに入っていない。
 
 ## 14. 改訂履歴
 
 | Version | Date | 内容 |
 |---|---|---|
 | 0.3 | 2026/11/09 | Stage 3 principal ownership, cross-user 404 policy, transactional unlink and currency-separated Dashboard security contract. |
+| 0.4 | 2026/11/10 | Stage 5 in-memory Candidate draft boundary、raw image/original text non-persistence、App termination後の復元非保証を追加。Real AI retention policyは変更しない。 |
 | 0.2 | 2026/11/09 | Stage 2 authentication security contract: bearer token expiry/revocation, response secrecy, rate limiting and deferred deletion boundary. |
 | 0.1 | 2026/11/06 | 初版。既存のPrivacy設計を横断整理し、Yomeruの参考画面からPrivacy Review、マスキング、AI状態およびErrorの論点を追加。未確定事項は`PROPOSED`/`TBD`として保持。 |

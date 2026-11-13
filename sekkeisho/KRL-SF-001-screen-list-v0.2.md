@@ -2,8 +2,8 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.6
-date: 2026/11/06
+version: 0.8
+date: 2026/11/11
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - v0.2 design baseline
@@ -16,7 +16,7 @@ status: Draft - v0.2 design baseline
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面一覧 |
 | 文書コード | KRL-SF-001 |
-| バージョン | 0.6 |
+| バージョン | 0.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -101,6 +101,7 @@ UI表示言語とAI説明言語は別の概念として扱う。
 - MVPのUI表示言語は日本語とする。画面構造と主要操作を固定し、UI全体の多言語化は別スコープとする。`DESIGN DECISION v0.2`
 - AI説明言語は、送信前に毎回選択する。選択肢は「やさしい日本語、ベトナム語、ミャンマー語、ネパール語、インドネシア語、カンボジア語」とする。`CONFIRMED`
 - AI説明言語はProfileのUI表示言語設定と同じ場所に置かない。`SCR-DOC-002`の送信直前に置き、今回の書類に対する選択であることを明示する。`DESIGN DECISION v0.2`
+- Camera開始前に`SCR-DOC-000`で書類種別を選び、必要な情報をUserが手動で覆うための例を表示する。これはMasking detectorや自動Redactionではなく、Stage 5の撮影前ガイドである。`CONFIRMED / Product Owner request 2026/11/11`
 
 ## 4. Screen・拡張ページ・Modal一覧
 
@@ -108,8 +109,9 @@ UI表示言語とAI説明言語は別の概念として扱う。
 |---|---|---|---|---|---|---|---|---|
 | `SCR-AUTH-001` | ユーザー登録 | Screen | アカウントを作成できるか | 登録フォーム、入力エラー、登録実行 | `FR-AUTH-001` | 認証入口 -> `SCR-AUTH-001` -> `SCR-HOME-001` | 入力エラー、重複、Loading、Error、Success | `CONFIRMED` |
 | `SCR-AUTH-002` | ログイン | Screen | 自分のデータに安全に入れるか | ログインフォーム、登録へのリンク、再試行 | `FR-AUTH-002` | 未ログイン起動 -> `SCR-AUTH-002` -> `SCR-HOME-001` | 認証エラー、Loading、Error、Session expired | `CONFIRMED` / `DESIGN DECISION v0.2` |
-| `SCR-HOME-001` | ダッシュボード | Screen | 今日、何を先に対応すべきか | 期限超過、近日期限、未完了ToDo、完了件数、月別支払履歴、Record個別編集・削除、請求書画像表示、書類読取ボタン | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-001`, `FR-PAY-002` | Login後、主ナビゲーション、`SCR-DOC-001`、`SCR-TODO-001`、`SCR-PROFILE-001` | Loading、Empty、Overdue、Due soon、Completed、Payment empty/multiple、Edit/Confirm、Image loading/expired/error | `CONFIRMED` / `DESIGN DECISION B4` |
-| `SCR-DOC-001` | 書類撮影 | Screen | 書類を読み取れる状態で撮れるか | カメラプレビュー、撮影、ページ追加、キャンセル | `FR-DOC-001` | Home -> `SCR-DOC-001` -> `SCR-DOC-002` | Permission、Permission denied、Camera error、Capturing、Page count | `CONFIRMED` |
+| `SCR-HOME-001` | ダッシュボード | Screen | 今日、何を先に対応すべきか | 期限超過、近日期限、未完了ToDo、完了件数、月別支払履歴、Record個別編集・削除、請求書画像表示、書類読取ボタン | `FR-DASH-001`, `FR-TODO-002`, `FR-NOT-001`, `FR-PAY-001`, `FR-PAY-002` | Login後、主ナビゲーション、`SCR-DOC-000`、`SCR-TODO-001`、`SCR-PROFILE-001` | Loading、Empty、Overdue、Due soon、Completed、Payment empty/multiple、Edit/Confirm、Image loading/expired/error | `CONFIRMED` / `DESIGN DECISION B4` |
+| `SCR-DOC-000` | 撮影前プライバシー準備 | Screen | 撮影前に何を覆うべきか確認できるか | 書類種別選択、種別ごとの手動Masking例、「撮影準備完了」、Cancel | `FR-DOC-001`, `FR-SEC-001` | Home -> `SCR-DOC-000` -> `SCR-DOC-001` | 種別未選択、例表示、Cancel | `CONFIRMED / Product Owner request 2026/11/11` |
+| `SCR-DOC-001` | 書類撮影 | Screen | 書類を読み取れる状態で撮れるか | カメラプレビュー、撮影、ページ追加、キャンセル | `FR-DOC-001` | `SCR-DOC-000` -> `SCR-DOC-001` -> `SCR-DOC-002` | Permission、Permission denied、Camera error、Capturing、Page count | `CONFIRMED` |
 | `SCR-DOC-002` | 撮影画像確認・送信 | Screen | 送信前に、ページ、説明言語、個人情報の扱いを確認できるか | ページ一覧、並び替え、削除、再撮影、品質結果、Privacy Review、AI説明言語、送信 | `FR-DOC-001`, `FR-DOC-002`, `FR-AI-004`, `FR-SEC-001` | `SCR-DOC-001` -> `SCR-DOC-002` -> Privacy Review -> `SCR-AI-001`、戻る -> 撮影 | Empty、Quality OK、Quality warning、Quality NG、Privacy review required、Sensitive found、Privacy confirmed/blocked、Language未選択、Sending、Retry | `CONFIRMED` / Privacy UI `PROPOSED` |
 | `SCR-AI-001` | AI解析結果確認 | Screen（同一フロー内の拡張ページ） | この書類を理解し、何を保存するか判断できるか | 分類、重要度、説明、原文確認、全文翻訳入口、ToDo候補、保存、確認を終える | `FR-AI-001`〜`FR-AI-005`, `FR-TODO-001` | `SCR-DOC-002` -> `SCR-AI-001`; `MOD-AI-001`、`MOD-TODO-001` | Analyzing、Partial/unknown、分類不明、Provider error、Retry、Candidate 0件、Candidate selection | `CONFIRMED` / `DESIGN DECISION v0.2` |
 | `SCR-TODO-001` | ToDo一覧 | Screen | 保存したToDoを、どれから対応するか確認できるか | 未完了・近日期限・期限超過・完了履歴、並び替え、絞り込み | `FR-TODO-002` | Home -> ToDo、行選択 -> `MOD-TODO-001` | Loading、Empty、Filter result、Overdue、Completed、Error | `DESIGN DECISION v0.2` |
@@ -167,8 +169,10 @@ UI表示言語とAI説明言語は別の概念として扱う。
 
 ### 5.3 `SCR-DOC-002` 撮影画像確認・送信
 
-- ページは`1/3`のように現在順を表示し、並び替え後も送信順を明示する。
-- 各ページに「確認」「削除」「再撮影」を用意する。ドラッグ操作だけに依存しない。
+- Page番号は1始まりで表示し、Preview、active thumbnail、送信順を同期する。
+- Horizontal page railにThumbnail、選択、各Pageの`X`削除、左右navigationを置く。左右navigationはreorderではない。
+- Page順の変更は別の明示controlで行う。`Retake`専用Actionは置かず、削除後の`Add page` child captureで代替する。
+- `Add page`はchild captureへ進み、成功時にReviewへ戻る。Cancelは既存batchと言語選択を保持する。
 - 画像品質は次の3段階で表示する。
 
 | 品質状態 | 条件の扱い | ユーザー操作 |
@@ -179,26 +183,34 @@ UI表示言語とAI説明言語は別の概念として扱う。
 
 技術的な検出項目と閾値は画像処理の技術検証で決める。画面上は検出結果を「AIが正しく読める保証」ではなく、送信前の注意として表示する。
 
-AI説明言語は送信ボタンの直前に置く。未選択の場合、送信ボタンは押せる状態にせず、選択箇所へフォーカスを戻す。
+AI説明言語はReview内のAdd pageの下にradio-styleで置く。UI languageとは分離し、未選択の場合は送信できない。
 
 Privacy Reviewも送信ボタンの前に置く。`required`、`sensitive_found`、`confirmed`、`blocked`を区別し、Review UIを表示しただけで安全な送信済みとは扱わない。検出方式、マスキング範囲、My NumberのBlock/Warningは`KRL-SEC-001`で`PROPOSED/TBD`として管理する。
 
 ### 5.4 `SCR-AI-001` AI解析結果確認
 
-結果の順番は「結論 -> 根拠 -> 行動」とする。
+結果の順番は「分類 -> Explanation -> Warning/不確実性 -> Original text accordion -> Add to ToDo/Close」とする。
 
 1. 書類分類: `行政`、`保険`、`税金`、`住居・家賃`、`公共料金`、`学校関係`、`分類不明`（codeは`KRL-DATA-001` §4.0）。
 2. 重要度: `高`、`中`、`低`、または根拠不足時の`未判定`。
 3. AIの短い説明。選択したAI説明言語で表示する。
 4. 期限、金額、対応内容などの抽出情報。
 5. 原文の確認入口と全文翻訳入口。
-6. ToDo候補の一覧と、候補ごとの選択・編集。
+6. Candidateがある場合だけCandidate Reviewへの入口を表示する。Candidate選択・編集はこのScreenで行わない。
 
 AI結果は一時的な確認データであり、結果画面を表示しただけでは保存済みにならない。Candidateは初期状態で未選択とし、ユーザーが個別に選択したものだけを保存対象にする。`DESIGN DECISION v0.2`
 
 `未確認`は空欄にしない。期限や金額を読み取れない場合は、理由とともに`未確認`を表示し、ToDo保存自体は妨げない。ただし期限が`未確認`のToDoには期限通知を設定しない。
 
-### 5.5 `MOD-TODO-001` ToDo確認・詳細
+### 5.5 `MOD-TODO-001` AI提案ToDo確認
+
+- `Add to ToDo`で開く別のCandidate Review。Candidateは初期未選択で、選択数を表示する。
+- Candidateごとに許可されたTitle/DueをQuick editできる。
+- Stage 5 MockではDraftをin-memoryで保持し、Final `Save to ToDo`までSaved ToDoを作成しない。
+- Save成功後はHomeへ戻る。Partial failureでは成功済みCandidateを再送せず、未保存DraftとErrorを残す。
+- Cancel/Discardは確認後にDraftを破棄してHomeへ戻る。
+
+### 5.6 `MOD-TODO-002` ToDo確認・詳細
 
 - Candidate表示時は「AI候補」「保存前」と表示し、保存済みToDoと外観を分ける。
 - 編集できる項目は、存在する場合のToDo名、対応内容、期限、金額、重要度とする。
@@ -209,9 +221,11 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 - 保存失敗時も、保存済みToDoを未保存と誤表示しない。ToDo保存結果と画像保存結果を別に通知する。
 - ToDoの完了はユーザーの記録であり、銀行または支払先による確認ではない。
 
-### 5.6 `SCR-TODO-001` ToDo一覧
+### 5.7 `SCR-TODO-001` ToDo一覧
 
 表示モードは次の4つとする。
+
+既存ToDoがある場合はListを主コンテンツとし、表示順はOverdue → Due soon → Importance → Remaining Openを基本とする。Manual AddはHeaderのsecondary actionとし、Empty stateではCTAとして表示する。RowからComplete、Quick edit、Delete confirmを実際のOwner APIで実行する。
 
 | 表示モード | 内容 |
 |---|---|
@@ -280,6 +294,8 @@ AI結果は一時的な確認データであり、結果画面を表示しただ
 ```text
 SCR-HOME-001
   -> 「書類を読み取る」
+  -> SCR-DOC-000: 書類種別を選択、手動で覆う情報の例を確認
+  -> 「撮影準備完了」
   -> SCR-DOC-001: 1〜10ページ撮影
   -> SCR-DOC-002: 順序・品質・AI説明言語を確認
        -> 品質NG: 再撮影
@@ -420,3 +436,5 @@ SCR-PROFILE-001
 | 0.4 | 2026/10/30 | Round 1 B4/F11/F13: Payment行の独立操作、未リンクRecord、5分の画像表示URL取得を同期。 |
 | 0.5 | 2026/10/30 | Round 1 B5/F03: FCM、09:00 JST、OS/App設定の区別と過期のUI警告を同期。 |
 | 0.6 | 2026/11/06 | `FR-SEC-001`と`KRL-SEC-001`を追加し、`SCR-DOC-002`にPrivacy Reviewの状態、送信前Gate、Sensitive/Blockedの復帰を統合。検出・Block範囲は`PROPOSED/TBD`。 |
+| 0.7 | 2026/11/10 | Product Owner承認のUnified Review、child Add page、Explanation/Candidate分離、Final Save boundary、ToDo list-first UXを反映。 |
+| 0.8 | 2026/11/11 | HomeからCameraの前に`SCR-DOC-000`を追加。書類種別選択と、手動で覆う情報のStage 5 mock guideを定義。自動Detector/Redactionではないことを明記。 |

@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 1.0
+version: 1.2
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 0.8 |
+| バージョン | 1.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -55,14 +55,15 @@ status: Draft - implementation reference
 | 8 | `analysis_sessions` | Transient | AI処理のStatus |
 | 9 | `analysis_pages` | Transient | Page順とTemporary object |
 | 10 | `analysis_candidates` | Transient | AI Candidateの選択状態 |
-| 11 | `todos` | Transaction | User確認済みToDo |
-| 12 | `payment_records` | Transaction | Payment historyの個別Record |
-| 13 | `invoice_images` | Transaction | Invoice image metadata |
-| 14 | `todo_events` | Transaction | ToDo変更History |
-| 15 | `notification_deliveries` | Transaction | Notification送信管理 |
-| 16 | `ai_usage_daily` | Operation | 5 request/User/dayのCounter |
-| 17 | `ai_usage_events` | Operation | Usage/Error/Latency |
-| 18 | `account_deletion_jobs` | Operation | Account削除の実行管理 |
+| 11 | `task_plans` | Transaction | Goal + Subtaskの保存単位 |
+| 12 | `todos` | Transaction | User確認済みToDo |
+| 13 | `payment_records` | Transaction | Payment historyの個別Record |
+| 14 | `invoice_images` | Transaction | Invoice image metadata |
+| 15 | `todo_events` | Transaction | ToDo変更History |
+| 16 | `notification_deliveries` | Transaction | Notification送信管理 |
+| 17 | `ai_usage_daily` | Operation | 5 request/User/dayのCounter |
+| 18 | `ai_usage_events` | Operation | Usage/Error/Latency |
+| 19 | `account_deletion_jobs` | Operation | Account削除の実行管理 |
 
 Laravel Sanctumの`personal_access_tokens`、Queueの`jobs`/`failed_jobs`およびCache tableはFramework-managed tableとする。
 
@@ -108,7 +109,7 @@ Master tableにすることで、新しいCategory/Importanceを追加してもT
 |---|---|---|
 | `analysis_sessions` | `id uuid`, `user_id`, `status`, `privacy_review_status varchar(16)`, `redaction_applied boolean`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at timestamptz NOT NULL`, timestamps | FK User CASCADE。`privacy_review_status`は`required/confirmed/blocked`、`redaction_applied`はDefault `false`。Privacy metadataはTransientでSessionと同じ5分Purge対象。Statusは`queued/analyzing/result/error/cancelled/expired`。 |
 | `analysis_pages` | `id uuid`, `analysis_session_id`, `page_no`, `temporary_object_key`, `quality_status`, `expires_at`, `created_at` | FK Session CASCADE、UNIQUE `session_id + page_no`、pageは1-10。 |
-| `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `source_page_no`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。 |
+| `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `role`, `parent_candidate_key`, `sort_order`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `source_page_no nullable`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。`role`は`standalone/goal/subtask`、`sort_order`は提案・User変更後の順序。 |
 
 Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。App Killでも`expires_at`を読むServer側`JOB-ANL-PURGE-001`が期限到来を検出する。Terminal化時にCandidate行/Result内容を破棄し、Private Storage APIによるObject削除確認後にPage/Session行をHard Deleteする。Storage失敗時はTerminalのSessionとObject Keyだけを再試行用に残し、保存済みToDoを削除しない。DB行の削除だけでStorage Object削除済みとはみなさない。
 `explanation_language`は`ja_simple/vi/my/ne/id/km`だけを許可する。原文言語`ja`とは別である。翻訳Objectは暗号化Private領域に置き、Session期限またはPurge時に削除する。Candidateの`due_at`はProviderの`due_date`をValidationした日付値（`YYYY-MM-DD`またはNULL）であり、時刻を補完しない。
@@ -117,7 +118,8 @@ Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Lo
 
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
-| `todos` | `id uuid`, `user_id`, `title varchar(200)`, `action text`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from`, `deleted_at`, timestamps | FK User/Category/Importance。Statusは`open/completed/deleted`。Amountは0以上。 |
+| `task_plans` | `id`, `user_id`, `title varchar(200)`, `document_type_code`, `document_importance_code`, `due_at date nullable`, `status_code`, `created_from`, `idempotency_key varchar(128) nullable`, `deleted_at`, timestamps | FK User/Importance。UNIQUE `(user_id, idempotency_key)`。Statusは`open/completed/deleted`。Raw image/original textなし。 |
+| `todos` | `id uuid`, `user_id`, `task_plan_id nullable`, `parent_todo_id nullable`, `role`, `sort_order`, `source_page_no nullable`, `title varchar(200)`, `action text`, `important_note text nullable`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from`, `deleted_at`, timestamps | FK User/TaskPlan/self/Category/Importance。Roleは`standalone/goal/subtask`。GoalはPlan root、SubtaskはGoal child。Statusは`open/completed/deleted`。 |
 | `payment_records` | `id uuid`, `user_id`, `todo_id uuid NULL`, `record_title NOT NULL`, `category_code NOT NULL`, `billing_month date NULL`, `issued_at date NULL`, `due_at date NULL`, `paid_at date NULL`, `payment_state NOT NULL`, `amount_minor integer NULL`, `currency_code`, timestamps | FK User CASCADE、ToDo ON DELETE SET NULL。Stateは`unpaid/paid_by_user/unconfirmed`。月・種類のUniqueは禁止。Userが個別削除した場合はこの行だけHard Delete。 |
 | `invoice_images` | `id uuid`, `user_id`, `todo_id`, `payment_record_id uuid NULL`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, `uploaded_at`, `deleted_at`, timestamps | FK User/ToDo、PaymentRecord ON DELETE SET NULL。Storage key UNIQUE。Statusは`pending/saved/failed/deleted`。ImageとRecordのOwner/ToDo一致はBackendで検証。 |
 | `todo_events` | `id uuid`, `todo_id`, `user_id`, `event_type`, `event_at`, `metadata jsonb`, `created_at` | FK User/ToDo。Append-only。 |
@@ -139,6 +141,7 @@ ToDoの通常Deleteは`deleted_at`を使用する。Invoice imageはUserが保�
 users
  ├─ user_profiles / user_devices / notification_settings / notification_rules
  ├─ todos ──< invoice_images / todo_events / notification_deliveries
+ ├─ task_plans ──< todos（goal ──< subtask）
  ├─ payment_records (todo_id nullable) ──< invoice_images (payment_record_id nullable)
  ├─ ai_usage_daily ─< ai_usage_events
  └─ analysis_sessions [Transient]
@@ -155,7 +158,9 @@ users
 | `analysis_sessions` | Status CHECK（`queued/analyzing/result/error/cancelled/expired`）、Privacy CHECK（`required/confirmed/blocked`）、`redaction_applied NOT NULL DEFAULT false`、説明言語CHECK（`ja_simple/vi/my/ne/id/km`）、Partial unique active session/User（`queued`、`analyzing`）、Index `(expires_at, status)` | Privacy Review未確認のProvider送信、二重AI、入力不整合とServer側期限Purge漏れを防止。期限後のAPI/JobはDB行の残存に関係なく拒否する |
 | `analysis_pages` | UNIQUE `analysis_session_id + page_no` | Page順を保持 |
 | `analysis_candidates` | UNIQUE `analysis_session_id + candidate_key` | Candidate重複防止 |
+| `task_plans` | UNIQUE `(user_id, idempotency_key)` when key is present; Index `(user_id, status_code, due_at)` | Atomic save retry and owner-scoped progress lookup |
 | `todos` | `(user_id, status_code, due_at)` | List/Dashboard検索 |
+| `todos` | `task_plan_id`, `parent_todo_id`, CHECK `role IN ('standalone','goal','subtask')` | Goal/Subtask ownership and ordered progress tree |
 | `payment_records` | `(user_id, billing_month, due_at)`、`todo_id`。CHECK：`amount_minor IS NULL OR amount_minor >= 0`、`payment_state IN ('unpaid','paid_by_user','unconfirmed')`、`payment_state = 'paid_by_user' OR paid_at IS NULL`、`billing_month IS NULL OR EXTRACT(DAY FROM billing_month) = 1` | Payment history、状態と支払日の整合、ToDo Soft Delete時のUnlink |
 | `invoice_images` | `payment_record_id`が非NULLかつ`status='saved'`かつ`deleted_at IS NULL`の場合だけPartial unique | MVPで1 Recordに有効な保存済み画像を最大1件にする |
 | `user_devices` | Partial UNIQUE `push_token_hash` WHERE `revoked_at IS NULL`、CHECK `platform IN ('ios','android')`、Permissionは`unknown/granted/provisional/denied` | 同じTokenの有効Ownerを一人に限定し、iOSの暫定許可を区別する |
@@ -246,3 +251,5 @@ ToDoの通常DeleteはSoft Deleteなので、FKのON DELETE SET NULLは動作し
 | 1.0 | 2026/11/09 | Stage 3 Category/Importance, ToDo, ToDoEvent and PaymentRecord tables with local integer FK compatibility. |
 | 0.9 | 2026/11/09 | Stage 2 local migration compatibility with the existing integer users.id documented; no destructive rewrite. |
 | 0.8 | 2026/11/06 | `analysis_sessions`へPrivacy Review status/Masking metadataとCHECKを追加し、Transient/Purge/Backend再検証ルールを同期。 |
+| 1.1 | 2026/11/12 | Product Owner承認のTaskPlan物理表、ToDoのGoal/Subtask FK、order/source/note fields、Idempotencyと期限制約を追加。 |
+| 1.2 | 2026/11/12 | AI Candidateのstandalone/Goal/Subtask分岐、`sort_order`、User追加Subtaskのnullable `source_page_no`を反映。 |

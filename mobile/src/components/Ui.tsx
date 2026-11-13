@@ -5,8 +5,12 @@ export function PrimaryButton({ label, onPress, disabled = false }: { label: str
   return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.button, disabled && { opacity: 0.5 }]}><Text style={styles.buttonText}>{label}</Text></Pressable>;
 }
 
-export function SecondaryButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
-  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.secondaryButton, disabled && { opacity: 0.5 }]}><Text style={styles.secondaryButtonText}>{label}</Text></Pressable>;
+export function SecondaryButton({ label, onPress, disabled = false, active = false }: { label: string; onPress: () => void; disabled?: boolean; active?: boolean }) {
+  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={[styles.secondaryButton, active && styles.secondaryButtonActive, disabled && { opacity: 0.5 }]}><Text style={[styles.secondaryButtonText, active && styles.secondaryButtonTextActive]}>{label}</Text></Pressable>;
+}
+
+export function IconButton({ icon, accessibilityLabel, accessibilityHint, onPress, disabled = false }: { icon: string; accessibilityLabel: string; accessibilityHint?: string; onPress: () => void; disabled?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} style={[{ alignItems: 'center', borderColor: colors.primary, borderRadius: 10, borderWidth: 1, justifyContent: 'center', minHeight: 44, minWidth: 44, paddingHorizontal: 10 }, disabled && { opacity: 0.5 }]}><Text style={{ color: colors.primary, fontSize: 22, fontWeight: '800' }}>{icon}</Text></Pressable>;
 }
 
 export function Field({ label, error, ...props }: TextInputProps & { label: string; error?: string }) {

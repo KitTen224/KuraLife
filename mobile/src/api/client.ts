@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { AuthPayload, Dashboard, Paginated, PaymentRecord, Todo, UserSummary } from './contracts';
+import type { AnalysisResult, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, Paginated, PaymentRecord, TaskPlan, Todo, UserSummary } from './contracts';
 
 const configuredBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 const defaultHost = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
@@ -20,14 +20,37 @@ export class ApiError extends Error {
   }
 }
 
+export type NetworkErrorKind = 'fetch' | 'timeout' | 'abort';
+
+function isDevelopmentRuntime(): boolean {
+  return (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__ === true;
+}
+
+export class NetworkError extends Error {
+  readonly kind: NetworkErrorKind;
+  readonly nativeErrorType?: string;
+  readonly nativeErrorMessage?: string;
+
+  constructor(kind: NetworkErrorKind, nativeError?: unknown) {
+    super('NETWORK_ERROR');
+    this.name = 'NetworkError';
+    this.kind = kind;
+    if (isDevelopmentRuntime()) {
+      this.nativeErrorType = nativeError instanceof Error ? nativeError.name || 'Error' : typeof nativeError;
+      this.nativeErrorMessage = nativeError instanceof Error ? nativeError.message : undefined;
+    }
+  }
+}
+
 export function userFacingError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 429) return 'Too many attempts. Please wait and try again.';
     if (error.status === 401) return 'Your session is no longer valid. Please sign in again.';
     if (error.status >= 500) return 'The service is temporarily unavailable. Please retry.';
-    return error.message;
+    const detailText = Object.values(error.details).flat().filter(Boolean).join(' ');
+    return detailText ? `${error.message} ${detailText}` : error.message;
   }
-  if (error instanceof Error && error.message === 'NETWORK_ERROR') {
+  if (error instanceof NetworkError || (error instanceof Error && error.message === 'NETWORK_ERROR')) {
     return 'Cannot connect to KuraLife. Check the local API connection and retry.';
   }
   return 'Something went wrong. Please retry.';
@@ -38,7 +61,8 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
   const timeout = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
   const headers = new Headers(options.headers);
   headers.set('Accept', 'application/json');
-  if (options.body) headers.set('Content-Type', 'application/json');
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (options.body && !isFormData) headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   try {
@@ -58,7 +82,13 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
     return payload?.data as T;
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new Error('NETWORK_ERROR');
+    const nativeErrorName = error instanceof Error ? error.name : '';
+    const kind: NetworkErrorKind = controller.signal.aborted
+      ? 'timeout'
+      : nativeErrorName === 'AbortError'
+        ? 'abort'
+        : 'fetch';
+    throw new NetworkError(kind, error);
   } finally {
     clearTimeout(timeout);
   }
@@ -92,11 +122,49 @@ export const api = {
     delete: (token: string, id: number) => request<null>(`/payment-records/${id}`, { method: 'DELETE' }, token),
   },
   todos: {
-    list: (token: string, view: 'all' | 'overdue' | 'due_soon' | 'completed' = 'all') =>
-      request<{ todos: Todo[] }>(`/todos?view=${view}&sort=due_at_asc`, {}, token),
-    create: (token: string, body: { title: string; due_at?: string | null }) =>
-      request<{ todo: Todo }>('/todos', { method: 'POST', ...json(body) }, token),
+    list: (token: string, view: 'all' | 'overdue' | 'due_soon' | 'completed' = 'all', sort: 'due_at_asc' | 'importance_desc' | 'created_at_desc' = 'due_at_asc') =>
+      request<{ todos: Todo[] }>(`/todos?view=${view}&sort=${sort}`, {}, token),
+    create: (token: string, body: { title: string; action?: string | null; important_note?: string | null; category_code?: string; importance_code?: string; due_at?: string | null; source_page_no?: number | null; amount_minor?: number | null; currency_code?: string | null }, idempotencyKey?: string) =>
+      request<{ todo: Todo }>('/todos', { method: 'POST', headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined, ...json(body) }, token),
+    update: (token: string, id: number, body: { title?: string; due_at?: string | null }) =>
+      request<{ todo: Todo }>(`/todos/${id}`, { method: 'PATCH', ...json(body) }, token),
     complete: (token: string, id: number) => request<{ todo: Todo }>(`/todos/${id}/complete`, { method: 'POST' }, token),
+    delete: (token: string, id: number) => request<{ deleted: boolean }>(`/todos/${id}`, { method: 'DELETE' }, token),
+  },
+  taskPlans: {
+    create: (token: string, body: {
+      title: string;
+      document_type_code: string;
+      document_importance_code: string;
+      due_at: string | null;
+      goal: {
+        title: string;
+        action: string;
+        important_note: string | null;
+        category_code: string;
+        importance_code: string;
+        due_at: string | null;
+        source_page_no: number | null;
+      };
+      subtasks: Array<{
+        candidate_key: string;
+        title: string;
+        action: string;
+        important_note: string | null;
+        category_code: string;
+        importance_code: string;
+        due_at: string | null;
+        source_page_no: number | null;
+      }>;
+    }, idempotencyKey: string) =>
+      request<{ task_plan: TaskPlan }>('/task-plans', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, ...json(body) }, token),
+    get: (token: string, id: number) => request<{ task_plan: TaskPlan }>(`/task-plans/${id}`, {}, token),
+  },
+  analysis: {
+    create: (token: string, body: FormData) =>
+      request<AnalysisUploadResponse>('/analysis-sessions', { method: 'POST', body }, token),
+    get: (token: string, id: number | string) =>
+      request<AnalysisSessionResponse>(`/analysis-sessions/${encodeURIComponent(String(id))}`, {}, token),
   },
 };
 

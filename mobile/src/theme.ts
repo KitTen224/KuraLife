@@ -26,6 +26,8 @@ export const styles = StyleSheet.create({
   buttonText: { color: colors.white, fontSize: 16, fontWeight: '700' },
   secondaryButton: { alignItems: 'center', borderColor: colors.primary, borderRadius: 10, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
   secondaryButtonText: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+  secondaryButtonActive: { backgroundColor: colors.primary },
+  secondaryButtonTextActive: { color: colors.white },
   error: { color: colors.danger, fontSize: 14, lineHeight: 20 },
   muted: { color: colors.muted, fontSize: 14 },
 });

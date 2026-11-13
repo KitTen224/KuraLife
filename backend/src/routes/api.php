@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\TodoController;
 use App\Http\Controllers\Api\V1\PaymentRecordController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\TaskPlanController;
+use App\Http\Controllers\Api\V1\AnalysisSessionController;
 use App\Http\Middleware\ApiAuthenticate;
 use App\Http\Middleware\LoginRateLimit;
 use App\Http\Middleware\RequestId;
@@ -39,6 +41,12 @@ Route::prefix('v1')->middleware(RequestId::class)->group(function (): void {
         Route::patch('/todos/{id}', [TodoController::class, 'update'])->whereNumber('id')->name('api.v1.todos.update');
         Route::post('/todos/{id}/complete', [TodoController::class, 'complete'])->whereNumber('id')->name('api.v1.todos.complete');
         Route::delete('/todos/{id}', [TodoController::class, 'destroy'])->whereNumber('id')->name('api.v1.todos.destroy');
+
+        Route::post('/task-plans', [TaskPlanController::class, 'store'])->name('api.v1.task-plans.store');
+        Route::get('/task-plans/{id}', [TaskPlanController::class, 'show'])->whereNumber('id')->name('api.v1.task-plans.show');
+
+        Route::post('/analysis-sessions', [AnalysisSessionController::class, 'store'])->name('api.v1.analysis-sessions.store');
+        Route::get('/analysis-sessions/{id}', [AnalysisSessionController::class, 'show'])->name('api.v1.analysis-sessions.show');
 
         Route::get('/payment-records', [PaymentRecordController::class, 'index'])->name('api.v1.payment-records.index');
         Route::post('/payment-records', [PaymentRecordController::class, 'store'])->name('api.v1.payment-records.store');

@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    'gemini' => [
+        'mode' => env('AI_MODE', 'mock'),
+        'enabled' => (bool) env('AI_ENABLED', false),
+        'api_key' => env('GEMINI_API_KEY'),
+        'model_id' => env('GEMINI_MODEL_ID', 'gemini-3.8-flash'),
+        'thinking_level' => env('GEMINI_THINKING_LEVEL', 'low'),
+        'prompt_version' => env('AI_PROMPT_VERSION', 'kuralife-doc-v3'),
+        'timeout_seconds' => (int) env('GEMINI_TIMEOUT_SECONDS', 60),
+    ],
+
 ];

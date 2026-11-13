@@ -2,7 +2,7 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 0.7
+version: 1.0
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | AI連携設計書（Gemini API Contract） |
 | 文書コード | KRL-AI-001 |
-| バージョン | 0.7 |
+| バージョン | 1.0 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -86,7 +86,7 @@ graph TD
 | 4 | Queue job builds the versioned prompt and sends pages in order through the adapter. | A provider request is counted once it is sent. |
 | 5 | Adapter validates JSON, normalizes dates/amounts and rejects unsafe or invalid values. | Valid result becomes transient candidates. |
 | 6 | Mobile polls `GET /analysis-sessions/{id}` and displays Review. | User can edit, select and save each candidate. |
-| 7 | Save is a separate `POST /todos` per candidate. | Only user-confirmed candidates become durable ToDos. |
+| 7 | Save is a single `POST /task-plans` for the confirmed goal and selected subtasks. | One transaction creates the durable goal/subtask package. |
 | 8 | Cancel, logout, expiry or background timeout purges transient image/result. | No unsaved AI result is retained long term. |
 
 全文翻訳は解析Resultが得られた後、Userが`MOD-AI-001`を開いた時だけ同じSessionの一時画像から作成する。解析Candidateの保存とは独立し、翻訳だけ失敗しても短い説明とCandidateを消さない。全文翻訳は`API-DOC-005`で取得し、`API-DOC-002`の解析Resultには含めない。
@@ -137,6 +137,14 @@ graph TD
 - `ui_language` and `explanation_language` are separate settings.
 - Only a User-confirmed batch may reach the Provider. `privacy_review_status=required/blocked` is rejected before enqueue. Any masking preview and detector metadata are transient; the detector is not a complete security boundary.
 
+### 5.3 Stage 5 Mobile Mock boundary
+
+- The Stage 5 Mock adapter does not call Gemini or any external Provider.
+- The Mock result uses the same conceptual ordered-page and explanation-language boundary, but its `original_text`/explanation are clearly labeled fixture data.
+- Candidate cardinality follows distinct user actions/deadlines: one action yields one Candidate; multiple actions yield multiple Candidates; no action yields zero Candidates and a warning.
+- The Mobile Explanation screen never saves a Candidate. `Add to ToDo` opens a separate Candidate Review. Only the final `Save to ToDo` action sends the selected Candidate requests to `API-TODO-001`.
+- Stage 5 Candidate drafts are in-memory transient state. Raw images and original text are not written to AsyncStorage or a new long-term table. App termination may discard the draft; this does not change the server-side Real AI session retention contract for Stage 6.
+
 ## 6. Prompt contract
 
 ### 6.1 Prompt versioning and structured output
@@ -165,6 +173,11 @@ Safety and accuracy rules:
 7. Use page numbers as the source reference for every candidate.
 8. The user will review and edit every candidate before saving it.
 9. For a complete printed Reiwa date (`令和N年M月D日`, including `令和元年`), convert year N to Gregorian year 2018+N only when the resulting date is valid and on or after 2019-05-01. Include the printed date phrase in candidate evidence. Never infer a missing year, month or day; use null when the date or its role as a deadline is unclear.
+10. Create only tasks that have a clear, useful user objective grounded in the document. Do not create generic tasks such as "start the process" or "finish the process" without a specific document-based action.
+11. Use one `standalone` candidate for one independent useful action. Use one `goal` plus meaningful `subtask` candidates only when the actions form one related task package. A document does not need both a goal and subtasks. If no clear user action exists, return zero candidates.
+12. The candidate `title` is a concise objective or outcome. The candidate `action` explains what the user needs to do from understanding the document through the final necessary step, without inventing unstated steps. `important_note` is null when no source-grounded caution is needed.
+13. Write the explanation and task fields naturally in the requested language. Do not translate word-for-word. For `ja_simple`, use easy Japanese with approximately JLPT N3 vocabulary and grammar. Keep official names and necessary Japanese terms when they improve accuracy.
+14. End the explanation with the next actions and important cautions, using only facts visible in the document. Do not add legal, financial, deadline or procedural advice that is not supported by the document.
 
 Category values: administrative, insurance, tax, housing, utility, school, unknown. Keep administrative, insurance and tax separate. When the category is unclear, use unknown rather than inventing a more specific category.
 Importance values: high, medium, low, unknown.
@@ -188,10 +201,11 @@ Page count: {{page_count}}
 
 Required output:
 - A short document summary.
-- One candidate for each distinct user action or deadline.
-- The source page number for each candidate.
+- Only meaningful user objectives grounded in the document. Do not force a goal and subtasks for every document.
+- Use one standalone task for one independent action, or one goal plus useful subtasks when actions are related. Preserve their meaningful execution order.
+- For every task, return a concise title, complete action content, important note, deadline, importance, and source page.
 - Explicit dates and amounts only. For a Reiwa due date, include the printed date phrase in evidence.
-- A short explanation in the requested language.
+- A natural explanation in the requested language. End it with next steps and cautions.
 - Confidence from 0.00 to 1.00 based on readability and extraction certainty.
 
 Do not merge separate payment obligations. Do not create a candidate when the
@@ -200,6 +214,8 @@ document does not contain a clear user action. Return the JSON schema exactly.
 
 ### 6.4 Required JSON output schema
 
+`task_plan` is either `null` for independent tasks or the object shown below for a related Goal + Subtask package. `candidates` may contain one or more `standalone` tasks, or one `goal` followed by its `subtask` items.
+
 ```json
 {
   "schema_version": "kuralife-ai-result-v2",
@@ -207,11 +223,22 @@ document does not contain a clear user action. Return the JSON schema exactly.
   "document_language": "ja",
   "category": "administrative|insurance|tax|housing|utility|school|unknown",
   "importance": "high|medium|low|unknown",
+  "task_plan": {
+    "title": "string",
+    "document_type_code": "official_notice|payment_notice|residence_document|school_document|other",
+    "document_importance_code": "high|medium|low|unknown",
+    "due_date": "YYYY-MM-DD|null",
+    "goal_candidate_key": "string|null"
+  },
   "candidates": [
     {
       "candidate_key": "string",
+      "role": "standalone|goal|subtask",
+      "parent_candidate_key": "string|null",
+      "sort_order": 0,
       "title": "string",
       "action": "string",
+      "important_note": "string|null",
       "category": "administrative|insurance|tax|housing|utility|school|unknown",
       "importance": "high|medium|low|unknown",
       "due_date": "YYYY-MM-DD|null",
@@ -224,6 +251,8 @@ document does not contain a clear user action. Return the JSON schema exactly.
       "confidence": 0.0
     }
   ],
+  "next_steps": ["string"],
+  "cautions": ["string"],
   "warnings": ["string"]
 }
 ```
@@ -241,6 +270,9 @@ document does not contain a clear user action. Return the JSON schema exactly.
 | Evidence | Keep only short transient evidence for Review; never write it to application logs. |
 | Confidence | Display as a review hint, never use it to auto-save or auto-reject a candidate. |
 | Missing action | If no clear action exists, return an empty candidate list plus a warning. |
+| Task package | Return `task_plan: null` with one or more `standalone` candidates when actions are independent, or one `goal` plus zero or more meaningful `subtask` candidates when actions form one package. A subtask references the goal with `parent_candidate_key`; `sort_order` preserves the suggested order. Goal/source deadline and source page are locked facts at Mobile review. |
+| Task usefulness | Each task must have one clear objective. `title` is the objective, `action` is the complete grounded action content, `important_note` is a source-grounded caution or `null`, and `due_date` is the printed deadline or `null`. Never create filler tasks. |
+| Language quality | Explanation, title, action, notes, `next_steps` and `cautions` use natural local wording for the requested language. `ja_simple` uses approximately JLPT N3 vocabulary and grammar and ends with next steps and cautions. |
 | Duplicate action | Merge only when the same action and same obligation are clearly repeated across pages. |
 | Repair | Local JSON repair may remove a code fence or trailing comma once. Do not call the provider again for parser repair. |
 
@@ -366,3 +398,6 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | 0.4 | 2026/10/30 | Round 1 B1: 翻訳専用Contract、言語Code、Session Status、日付MappingおよびScreen IDを同期。 |
 | 0.5 | 2026/10/30 | Round 1 B3/F05/F10: 行政文書への固定Promptを解除し、7 CategoryをOutput schema v2へ反映。令和日付の変換・照合・`null`処理を追加。Promptをv3へ更新。 |
 | 0.6 | 2026/10/30 | Round 1 B6/NEW-04: App Killに依存しない固定5分期限、Server Purge、Storage削除失敗時の再試行を同期。 |
+| 0.8 | 2026/11/10 | Product Owner承認のStage 5 Mock boundary、Explanation/Candidate分離、Candidate cardinality、in-memory draftおよびFinal Saveを追加。Real Provider契約は変更しない。 |
+| 0.9 | 2026/11/12 | Product Owner承認のTask Plan（Goal + Subtask）をAI outputへ追加。Document importance、task importance、important note、source deadline lock、atomic `POST /task-plans`保存を反映。 |
+| 1.0 | 2026/11/12 | User reviewに基づき、Groundedな有用Taskだけを生成するPrompt、自然な言語表現、`ja_simple`のN3程度、説明末尾の次の行動/注意、standaloneまたはGoal + Subtaskの可変Task形、`sort_order`、`next_steps`、`cautions`を追加。 |

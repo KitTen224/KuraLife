@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.11
+version: 0.13
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.9 |
+| バージョン | 0.13 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -123,6 +123,8 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-TODO-004` | `PATCH /todos/{id}` | ToDo編集 | `MOD-TODO-001` | Yes |
 | `API-TODO-005` | `POST /todos/{id}/complete` | 完了記録 | `MOD-TODO-001` | Yes |
 | `API-TODO-006` | `DELETE /todos/{id}` | ToDo削除 | `MOD-TODO-001` | Yes |
+| `API-TASK-PLAN-001` | `POST /task-plans` | 確認済みGoal + 選択Subtaskを一括保存 | `MOD-TODO-001` | Yes |
+| `API-TASK-PLAN-002` | `GET /task-plans/{id}` | Goal、Subtask、進捗を取得 | `MOD-TODO-001`、`SCR-TODO-001` | Yes |
 | `API-PAY-001` | `PATCH /payment-records/{id}` | Payment recordを一件編集 | `SCR-HOME-001` | Yes |
 | `API-PAY-002` | `DELETE /payment-records/{id}` | Payment recordを一件削除 | `SCR-HOME-001` | Yes |
 | `API-IMG-001` | `POST /todos/{id}/invoice-image` | Invoice image保存・Retry | `MOD-TODO-001` | Yes |
@@ -354,6 +356,15 @@ Stage 3 uses the existing `/api/v1` envelope and Sanctum ownership boundary.
 - Payment state is `unpaid|paid_by_user|unconfirmed`; `paid_by_user` is a user assertion only, never bank verification. `amount_minor` and `currency_code` are stored as exact integer/ISO-4217-style code pairs; Dashboard never mixes currencies.
 - `GET /dashboard` returns `priority_summary`, maximum-five `todo_preview` upcoming/overdue lists, and a monthly `payment_summary`. `GET /dashboard/payments` is the paginated monthly history view.
 
+### Stage 5/6 task plan contract
+
+- `POST /api/v1/task-plans` accepts one confirmed `goal` and zero or more selected `subtasks` for a related Task Plan. The server creates `task_plans`, one goal ToDo and selected subtask ToDos in one transaction. An independent AI task is not forced into a Task Plan and uses the normal confirmed ToDo save flow.
+- The request requires an `Idempotency-Key`. Repeating the same key for the same User returns the existing plan and does not create duplicate ToDos.
+- `task_plan_id`, `parent_todo_id`, `role` (`goal|subtask|standalone`), `sort_order`, nullable `source_page_no` and `important_note` preserve the relationship and source context. A user-added subtask may have `source_page_no: null`; the API must not invent a page number. Raw images, raw prompt and original extracted text are not saved in the durable plan.
+- The document deadline is date-only and must match the goal deadline. A subtask deadline may be null or must be today through the document deadline; a goal/source deadline is not editable in the Candidate Review.
+- `GET /api/v1/task-plans/{id}` is owner-only and returns the goal, subtasks and completed/total progress. Completing a subtask does not automatically claim that the goal is completed.
+- Notification scheduling remains deferred to Stage 7; this contract only preserves the dates and relationship needed later.
+
 ### Stage 2 implementation contract
 
 The current Auth/Profile implementation resolves technical details without
@@ -453,3 +464,5 @@ changing the MVP boundary:
 | 0.6 | 2026/10/30 | Round 1 B4/F11/F13: Payment record個別編集/削除、ToDo Soft Delete時Unlink、Image ID別5分View URLを定義。 |
 | 0.7 | 2026/10/30 | Round 1 B5/F03: FCM Device登録、09:00 JSTのDispatch、3回以内Retry、Cancel/OverdueとDelivery状態を定義。 |
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: 固定5分期限のServer判定、`JOB-ANL-PURGE-001`、Storage障害時の再試行を定義。 |
+| 0.12 | 2026/11/12 | Product Owner承認のGoal + Subtask Task Plan、atomic save、Idempotency-Key、owner boundary、deadline validationとprogress readを追加。 |
+| 0.13 | 2026/11/12 | AI task outputのstandalone/Task Plan分岐と、User追加Subtaskのnullable `source_page_no`を反映。Task Plan APIは関連Goal package用に限定し、独立Taskを無理にGoalへ変換しない。 |

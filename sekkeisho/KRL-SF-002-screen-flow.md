@@ -2,8 +2,8 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 0.9
-date: 2026/11/06
+version: 1.7
+date: 2026/11/12
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 0.9 |
+| バージョン | 1.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -29,7 +29,7 @@ status: Draft - implementation reference
 基本の流れは次のとおりである。
 
 ```text
-Login -> Dashboard -> 書類撮影 -> 画像確認 -> Privacy Review -> AI解析 -> ToDo確認・保存
+Login -> Dashboard -> 撮影前プライバシー準備 -> 書類撮影 -> 画像確認 -> Privacy Review -> AI解析 -> ToDo確認・保存
 ```
 
 Payment historyはDashboard内、Notification設定はProfile内で扱う。MVPでは独立したPayment Screen、Notification Screen、Welcome Screenを作成しない。
@@ -81,8 +81,9 @@ graph LR
     session -->|"valid"| home["SCR-HOME-001\nDashboard"]
     session -.->|"invalid"| login["SCR-AUTH-002\nLogin"]
     login -->|"success"| home
-    home -->|"read doc"| doc["SCR-DOC-001\nCapture"]
-    doc -->|"review"| review["SCR-DOC-002\nReview"]
+    home -->|"read doc"| prep["SCR-DOC-000\nPre-capture privacy preparation"]
+    prep -->|"ready"| doc["SCR-DOC-001\nNative Document Scanner"]
+    doc -->|"pages ready"| review["SCR-DOC-002\nReview"]
     review -->|"privacy review"| privacy["Privacy Review\nrequired/confirmed/blocked"]
     privacy -->|"confirmed"| ai["SCR-AI-001\nAI result"]
     privacy -.->|"blocked/error"| review
@@ -122,14 +123,16 @@ graph LR
 
 | Step | User action | From | To |
 |---:|---|---|---|
-| 1 | 「書類を読み取る」を押す。 | `SCR-HOME-001` | `SCR-DOC-001` |
-| 2 | Camera Permissionを許可する。 | Permission state | Camera preview |
-| 3 | 1ページを撮影する。 | `SCR-DOC-001` | 同じScreen |
-| 4 | 追加撮影または完了を選ぶ。 | `SCR-DOC-001` | `SCR-DOC-002` |
-| 5 | 順序、削除、再撮影を確認する。 | `SCR-DOC-002` | 同じScreen |
-| 6 | AI説明言語を選ぶ。 | `SCR-DOC-002` | 同じScreen |
-| 7 | Privacy Reviewを開始し、必要ならSensitive/Masking Previewを確認する。 | `SCR-DOC-002` | 同じScreenのPrivacy state |
-| 8 | Privacy Reviewを`confirmed`にしてAIへ送信する。 | `SCR-DOC-002` | `SCR-AI-001` |
+| 1 | 「書類を読み取る」を押す。 | `SCR-HOME-001` | `SCR-DOC-000` |
+| 2 | 書類種別を選び、手動で覆う情報の例を確認する。 | `SCR-DOC-000` | 同じScreen |
+| 3 | 「撮影準備完了」を押す。 | `SCR-DOC-000` | Native Document Scannerを直接開く |
+| 4 | Camera Permissionを許可する。 | Native scanner permission state | Native scanner |
+| 5 | 1ページ以上を撮影し、scannerの完了操作を行う。 | Native Document Scanner | `SCR-DOC-002` |
+| 6 | Reviewで追加撮影を選ぶ。 | `SCR-DOC-002` | Native Document Scannerを直接開く |
+| 7 | Reviewで画像を選択、削除、追加、順序変更する。 | `SCR-DOC-002` | 同じScreen / Native Document Scanner |
+| 8 | Review内でAI説明言語を1つ選ぶ。 | `SCR-DOC-002` | 同じScreen |
+| 9 | Privacy Reviewを開始し、必要ならSensitive/Masking Previewを確認する。 | `SCR-DOC-002` | 同じScreenのPrivacy state |
+| 10 | Privacy Reviewを`confirmed`にしてMock AI Reviewへ送信する。 | `SCR-DOC-002` | `SCR-AI-001` |
 
 ### 6.2 必須ルール
 
@@ -143,33 +146,48 @@ graph LR
 | Privacy Review `required` | 送信できない。User確認を求める。 |
 | Sensitive found | 理由と可能な場合のTransient Previewを表示し、未確認なら送信しない。 |
 | Privacy `blocked/error` | Providerへ送信せず、Retry、Retake、CancelまたはBackへ戻す。 |
-| Camera Permission拒否 | Retry、端末Settings案内、Cancelを表示する。 |
+| Camera Permission拒否 | Retryを表示する。OSが再Promptできない場合だけ端末Settings案内を表示し、Cancelを許可する。 |
+
+### 6.3 Stage 5 Core UX refinement
+
+Product Owner確認済みのStage 5 behaviorを次のとおり実装参照として確定する。
+
+| UX area | Canonical behavior |
+|---|---|
+| Pre-capture preparation | Homeの主ボタンは`SCR-DOC-000`へ進む。書類種別を選ぶと、必要な情報を覆う手動ガイド例を表示する。「撮影準備完了」は中間のKuraLife画面を挟まず、Native Document Scannerを直接開く。CancelはTransient batchを破棄してHomeへ戻る。自動検出・自動Masking・安全保証とは扱わない。 |
+| Review | `SCR-DOC-002`にpreview、horizontal page rail、page delete、Add page、explanation languageのSelect box、Privacy boundary、Send、Cancelを置く。Language専用Screenは主経路に使わない。未選択時の説明言語は日本語。 |
+| Page navigation | 左右矢印は選択pageの移動だけに使う。表示番号は1始まり。Page order変更は別の明示controlで行い、矢印と混同させない。 |
+| Add page | `SCR-DOC-002`のAdd pageからNative Document Scannerを直接開き、成功時にReviewへ戻る。Cancel時は既存batchを変更しない。 |
+| Mock error | Processing failureはbatch/languageを保持して`SCR-DOC-002`へ戻し、inline errorと明示Retryを表示する。無限自動Retryはしない。 |
+| AI explanation | 成功時だけ`SCR-AI-001`へ進む。Explanationを主内容とし、原文はcollapsed stateで表示する。Result表示だけでは保存しない。 |
+| Candidate save | `Add to ToDo`でGoal + Subtaskを包む一つのTask Plan combo Reviewへ進む。Candidateはin-memory transient draftとし、combo全体を選択した後、Subtaskの追加/削除/並べ替え/編集を行い、最後の`Save task plan`でだけ`API-TASK-PLAN-001`を呼ぶ。Goal/source deadlineは固定する。独立ActionはGoalを強制せず通常のToDo候補として扱う。 |
+| Cancel lifecycle | Capture/AI/CandidateをCancelすると確認後にTransient dataを破棄してHomeへ戻る。保存済みToDoは破棄しない。 |
 
 ```mermaid
 %%{ init: { "flowchart": { "curve": "linear", "rankSpacing": 80, "nodeSpacing": 50, "padding": 24 }, "themeVariables": { "edgeLabelBackground": "#ffffff" } } }%%
 %% Title: Capture and review flow
 graph LR
-    home["Dashboard"] --> capture["Capture document"]
+    home["Dashboard"] --> prep["Pre-capture privacy preparation"]
+    prep -->|"ready"| capture["Native Document Scanner"]
+    prep -.->|"cancel"| home
     capture --> permission{"Camera permission?"}
-    permission -->|"allow"| shot["Capture page"]
+    permission -->|"allow / pages captured"| review["Review + language"]
     permission -.->|"deny"| permissionError["Permission error"]
     permissionError -.->|"retry"| permission
-    shot --> review["Review pages"]
+    review -.->|"Add page"| add["Native Document Scanner"]
+    add -.->|"success or cancel"| review
     review --> quality{"Image quality"}
-    quality -->|"OK"| language["Choose AI language"]
-    quality -->|"warning"| confirm["Confirm send"]
-    quality -.->|"NG"| retake["Retake page"]
-    retake -.->|"back"| review
-    confirm --> language
-    language --> privacy["Privacy Review"]
-    privacy -->|"confirmed"| send["Send to AI"]
+    quality -->|"OK/warning"| privacy["Privacy/mock boundary"]
+    quality -.->|"NG"| reviewError["Inline review error"]
+    reviewError -.->|"Retry or edit"| review
+    privacy -->|"confirmed"| send["Mock AI processing"]
     privacy -.->|"required/sensitive/blocked"| review
 
     classDef userFacing fill:#2E86AB,stroke:#1A3557,color:#fff
     classDef security fill:#EF4444,stroke:#991B1B,color:#fff
     classDef decision fill:#F0A500,stroke:#D97706,color:#111
     classDef external fill:#6B7280,stroke:#374151,color:#fff,stroke-dasharray:4
-    class home,capture,shot,review,language,confirm,retake userFacing
+    class home,capture,review,add,reviewError userFacing
     class permission,quality decision
     class permissionError security
     class send external
@@ -181,13 +199,13 @@ graph LR
 
 | Step | 操作・処理 | 次の状態 |
 |---:|---|---|
-| 1 | `SCR-DOC-002`から送信する。 | `SCR-AI-001` Analyzing |
+| 1 | `SCR-DOC-002`からMock AI Reviewを送信する。 | `SCR-AI-001` Analyzing |
 | 2 | Systemがページ順を維持してAIへ送る。 | Processing |
-| 3 | 結果を表示する。 | 分類、重要度、説明、抽出値 |
-| 4 | Userが結果を確認する。 | Candidate選択へ |
+| 3 | 結果を表示する。 | 分類、重要度（値のみのCompact Chip）、説明、抽出値 |
+| 4 | Userが結果を確認する。 | Goal + Subtask Task Plan選択へ |
 | 5 | 必要なら全文翻訳を開く。Sessionの`result`と有効期限を確認し、`API-DOC-005`で翻訳を要求する。 | `MOD-AI-001` Loading → Result / Error |
 
-`API-DOC-001`の`queued`と処理中の`analyzing`は、どちらも`SCR-AI-001`のLoadingとして表示する。`API-DOC-002`が`result`を返した後だけCandidate確認と全文翻訳を有効にする。`error`時は既存の解析Retry規則を使い、翻訳だけのErrorはSession Statusを変更しない。
+`API-DOC-001`の`queued`と処理中の`analyzing`は、どちらも`SCR-AI-001`のLoadingとして表示する。Stage 5 Mockでは成功時だけExplanationを表示し、failure時はページbatchを保持して`SCR-DOC-002`へ戻る。`API-DOC-002`が`result`を返した後だけCandidate確認と全文翻訳を有効にする。`error`時は既存の解析Retry規則を使い、翻訳だけのErrorはSession Statusを変更しない。
 
 ### 7.2 不明値
 
@@ -220,10 +238,11 @@ AI error
 
 ### 8.1 保存ルール
 
-- Candidateは初期状態`未選択`。
-- Candidateごとに選択、編集、保存を行う。
-- 選択して保存したCandidateだけがToDoになる。
-- 未選択CandidateはDashboard、ToDo list、Notificationに出さない。
+- Task Plan comboは初期状態`未選択`。独立Actionは単独Candidateとして扱う。
+- `SCR-AI-001`の`Add to ToDo`でCandidate Reviewへ進み、combo全体を選択・解除する。
+- Combo内でSubtaskを追加、削除、上下移動、許可された範囲の編集ができる。Goalは固定する。
+- 最終的な`Save to ToDo`で確認済みのcomboまたはstandalone Candidateを保存する。保存前はすべてin-memory transient draftである。
+- 保存したCandidateだけがToDoになる。削除したSubtaskや見送ったCandidateはDashboard、ToDo list、Notificationに出さない。
 - 請求書画像保存はOFFが初期値。ONの場合だけ保存処理を行う。
 
 ### 8.2 一部保存後の動作
@@ -345,14 +364,16 @@ graph LR
 | App launch | Session check | Invalid | `SCR-AUTH-002` | 新規データなし |
 | `SCR-AUTH-002` | Login success | Valid credentials | `SCR-HOME-001` | Session作成 |
 | `SCR-AUTH-001` | Register success | Valid form | `SCR-HOME-001` | Account/Session作成 |
-| `SCR-HOME-001` | 書類読取 | Always | `SCR-DOC-001` | Transient Batch開始 |
-| `SCR-DOC-001` | 撮影完了 | 1-10 pages | `SCR-DOC-002` | ページ順を保持 |
+| `SCR-HOME-001` | 書類読取 | Always | `SCR-DOC-000` | Transient Batch開始 |
+| `SCR-DOC-000` | 撮影準備完了 | 書類種別選択済み | Native Document Scanner | 種別と手動Masking例をTransient stateへ保持。中間KuraLife画面なし |
+| Native Document Scanner | 撮影完了 | 1-10 pages | `SCR-DOC-002` | ページ順を保持 |
+| `SCR-DOC-002` | Add page | 10ページ未満 | Native Document Scanner | 既存batchを保持し、成功時だけ1ページ追加 |
 | `SCR-DOC-002` | Privacy Review | Quality valid + language chosen | 同Screen state | `required/sensitive/confirmed/blocked`を表示 |
-| `SCR-DOC-002` | Send | Quality valid + language chosen + Privacy confirmed | `SCR-AI-001` | User確認済みBatchだけをAIへ送信 |
+| `SCR-DOC-002` | Send | Quality valid + language chosen + Privacy confirmed | `SCR-AI-001` | User確認済みBatchだけをMock/AIへ送信 |
 | `SCR-DOC-002` | Quality NG | Detected | 同ScreenのError state | AI送信をBlock |
 | `SCR-AI-001` | 全文翻訳 | Result available | `MOD-AI-001` | 保存なし |
-| `SCR-AI-001` | Candidate編集 | Candidate exists | `MOD-TODO-001` | Draftのみ |
-| `MOD-TODO-001` | Save | User confirms | `SCR-AI-001` | Selected ToDoを保存しReviewまたは終了Actionへ |
+| `SCR-AI-001` | Add to ToDo | Candidate exists | `MOD-TODO-001` | Candidate ReviewのDraftのみ |
+| `MOD-TODO-001` | Save to ToDo | User confirms | `SCR-HOME-001` | 選択Candidateだけを保存しHomeへ |
 | `SCR-AI-001` | 確認を終える | Session内Saved ToDoが1件以上 | `SCR-TODO-001` | 未保存Candidateは確認後に破棄、保存済みToDoは保持 |
 | `SCR-AI-001` | 確認を終える | Session内Saved ToDoが0件 | `SCR-HOME-001` | 未保存Candidateは確認後に破棄、ToDoを作成しない |
 | `MOD-TODO-001` | Retry image | Previous image Error | `MOD-TODO-001` | ImageだけRetry |
@@ -390,6 +411,10 @@ graph LR
 - [ ] 保存前に`保存せずに戻りますか`を表示する。
 - [ ] Notification Permissionを拒否してもToDoを使える。
 - [ ] Modalを閉じた後に正しいScreenへ戻る。
+- [ ] ReviewのPage番号は1始まりで、選択Preview/Thumbnail/Orderが一致する。
+- [ ] Add pageでNative Document Scannerを直接開き、Cancelで既存Batchと言語選択を保持する。
+- [ ] Mock failureはReviewへ戻り、明示Retry以外で再処理しない。
+- [ ] Candidate ReviewのFinal Save前にSaved ToDoを作成しない。
 
 ## 14. 改訂履歴
 
@@ -404,3 +429,11 @@ graph LR
 | 0.7 | 2026/10/30 | Round 1 B5/F03: 09:00 JST Push、Permission/App設定、期限変更時Cancel、過期のUI表示を同期。 |
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill時にもServerが期限Purgeし、Local破棄と分離することを明記。 |
 | 0.9 | 2026/11/06 | `FR-SEC-001`のPrivacy ReviewをCapture→AIフロー、Mermaid図、必須ルール、遷移表、Checklistへ追加。Detector/Masking/Block範囲は`PROPOSED/TBD`。 |
+| 1.0 | 2026/11/10 | Product Owner承認のStage 5 Core UX: Unified Review、Add page child、Mock failure復帰、Explanation/Candidate分離、Final Save boundaryを反映。 |
+| 1.1 | 2026/11/11 | HomeとCameraの間に撮影前プライバシー準備Screenを追加。書類種別、手動Masking例、Ready/Cancel遷移を定義。自動Detector/Redactionは実装範囲外。 |
+| 1.2 | 2026/11/12 | `I’m ready — open camera`からNative Document Scannerを直接開く動作へ修正。KuraLife側のCamera中間画面を廃止し、Add pageと最終ページ削除後も直接scannerを開く。 |
+| 1.3 | 2026/11/12 | Reviewの説明言語を6個の個別Radio cardから1つのSelect boxへ変更。未選択時は日本語を既定値とし、説明文を短くした。 |
+| 1.4 | 2026/11/12 | AI解析結果の重要度を値のみのCompact Chipで表示し、「Importance:」の接頭辞を表示しない。 |
+| 1.5 | 2026/11/12 | Product Owner承認のGoal + Subtask Task Plan、Goal/source deadline lock、Subtask編集範囲、atomic `Save task plan`とprogress表示を反映。 |
+| 1.6 | 2026/11/12 | Goal + Subtaskを個別Candidateではなく一つのTask Plan comboとして選択・保存するFlowへ修正。 |
+| 1.7 | 2026/11/12 | AIがstandaloneまたはGoal + Subtaskを返せる可変Task形、Combo内Subtaskの追加/削除/並べ替え、User追加Subtaskのsource page nullを反映。 |

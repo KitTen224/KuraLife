@@ -1,4 +1,4 @@
-# KuraLife Mobile — Stage 4
+# KuraLife Mobile — Stage 5
 
 Expo SDK 58 + React Native + TypeScript foundation for Android. The backend remains managed by `backend/compose.yaml`; mobile runs on the host, emulator or device.
 
@@ -33,7 +33,13 @@ Open the QR code with Expo Go. Android Studio and `adb` are not required for thi
 - ToDo list, filters, manual ToDo creation and completion.
 - Profile read/update and logout.
 - Loading, empty, validation, network and retry states.
-- Notification, Camera, AI and account deletion remain deferred.
+- Camera permission and multi-page document capture up to 10 pages.
+- In-memory page review with preview, reorder, retake and delete.
+- Separate explanation-language selection and local Mock AI processing.
+- Mock AI result with explicit candidate selection/editing and ToDo save only after user confirmation.
+- Notification, real AI, external upload, image retention and account deletion remain deferred.
+
+Stage 5 privacy boundary: captured image URIs and mock results remain in app memory for the current session. No image is uploaded to Laravel or an external AI provider. The app does not perform OCR, blur/glare detection, PII detection, redaction or real consent processing.
 
 ## Verification
 
@@ -43,4 +49,4 @@ npm test
 npx expo export --platform android
 ```
 
-The Android emulator/device smoke test requires an Android runtime and is recorded separately in the Stage 4 handoff.
+The Android emulator/device smoke test requires an Android runtime and is recorded separately in the Stage 5 handoff. Typecheck, Jest and Android export do not prove camera permission or physical-device capture behavior.

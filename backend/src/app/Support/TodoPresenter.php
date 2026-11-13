@@ -10,8 +10,14 @@ final class TodoPresenter
     {
         return [
             'todo_id' => $todo->getKey(),
+            'task_plan_id' => $todo->task_plan_id,
+            'parent_todo_id' => $todo->parent_todo_id,
+            'role' => $todo->role,
+            'sort_order' => $todo->sort_order,
+            'source_page_no' => $todo->source_page_no,
             'title' => $todo->title,
             'action' => $todo->action,
+            'important_note' => $todo->important_note,
             'category_code' => $todo->category_code,
             'importance_code' => $todo->importance_code,
             'due_at' => $todo->due_at?->format('Y-m-d'),

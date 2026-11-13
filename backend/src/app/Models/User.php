@@ -44,6 +44,11 @@ class User extends Authenticatable
         return $this->hasMany(Todo::class);
     }
 
+    public function taskPlans(): HasMany
+    {
+        return $this->hasMany(TaskPlan::class);
+    }
+
     public function paymentRecords(): HasMany
     {
         return $this->hasMany(PaymentRecord::class);

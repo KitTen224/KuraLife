@@ -2,8 +2,8 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.1
-date: 2026/10/28
+version: 0.5
+date: 2026/11/12
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft
@@ -16,7 +16,7 @@ status: Draft
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面一覧 |
 | 文書コード | KRL-SF-001 |
-| バージョン | 0.1 |
+| バージョン | 0.5 |
 | 作成日 | 2026/10/28 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -48,6 +48,7 @@ status: Draft
 |---|---|
 | Screen | 独立した画面遷移を持つ画面 |
 | Screen（同一フロー内の拡張ページ） | 直前の画面から続くページ。独立した入口は持たない |
+| Native system flow | OSまたはNative libraryが表示し、アプリは開始・結果・Cancel/Errorだけを管理する画面 |
 | Modal | 現在の画面の上に表示し、閉じると元の画面へ戻るUI |
 | UI State | Loading、Empty、Error、Retry、Success、Permissionなどの状態 |
 
@@ -58,13 +59,13 @@ status: Draft
 | SCR-AUTH-001 | ユーザー登録 | Screen | ユーザーを新規登録する | FR-AUTH-001 | 認証入口 -> SCR-AUTH-001 -> SCR-AUTH-002 または SCR-HOME-001 | 入力エラー、重複、Loading、Error、Success | CONFIRMED |
 | SCR-AUTH-002 | ログイン | Screen | 登録済みユーザーがログインする | FR-AUTH-002 | SCR-AUTH-001 または認証入口 -> SCR-AUTH-002 -> SCR-HOME-001 | 認証エラー、Loading、Error、Session expired | CONFIRMED |
 | SCR-HOME-001 | ダッシュボード | Screen | ToDo、期限、通知、月別支払履歴を表示する | FR-DASH-001、FR-TODO-002、FR-NOT-001、FR-PAY-002 | ログイン後。書類撮影、ToDo、Profileへ遷移 | ToDo Empty、支払履歴 Empty、Overdue、Completed、Error | CONFIRMED |
-| SCR-DOC-001 | 書類撮影 | Screen | カメラで1ページ以上の書類を撮影する | FR-DOC-001 | SCR-HOME-001 -> SCR-DOC-001 -> SCR-DOC-002 | Camera permission、Permission denied、Camera error、撮影中 | CONFIRMED |
+| SCR-DOC-001 | 書類撮影（Native Document Scanner） | Native system flow | `expo-camera`のNative Document Scannerで1ページ以上の書類を撮影する | FR-DOC-001 | SCR-HOME-001 -> SCR-DOC-000 -> Native Scanner -> SCR-DOC-002 | Camera permission、Permission denied、Scanner error、Cancel | CONFIRMED |
 | SCR-DOC-002 | 撮影画像確認 | Screen | ページ順、削除、再撮影、画質を確認し、送信前にAI説明言語を選択する | FR-DOC-001、FR-DOC-002、FR-AI-004 | SCR-DOC-001 -> SCR-DOC-002 -> 言語選択 -> SCR-AI-001 | Empty、ページ編集、画質警告、Retry、言語未選択 | CONFIRMED |
-| SCR-AI-001 | AI解析結果 | Screen（同一フロー内の拡張ページ） | 書類分類、重要度、説明、翻訳入口、ToDo候補を表示する | FR-AI-001〜FR-AI-005、FR-TODO-001 | SCR-DOC-002 -> SCR-AI-001。独立したNavigation入口は持たない | Analyzing、Partial、分類不明、未確認、Provider error、Retry | CONFIRMED |
+| SCR-AI-001 | AI解析結果 | Screen（同一フロー内の拡張ページ） | 書類分類、Document重要度、説明、翻訳入口、Task Plan候補を表示する | FR-AI-001〜FR-AI-005、FR-TODO-001 | SCR-DOC-002 -> SCR-AI-001。独立したNavigation入口は持たない | Analyzing、Partial、分類不明、未確認、Provider error、Retry | CONFIRMED |
 | SCR-TODO-001 | ToDo一覧 | Screen | 未完了、近日期限、期限超過、完了済みのToDoを表示する | FR-TODO-002 | SCR-HOME-001 -> SCR-TODO-001 -> MOD-TODO-001 | Loading、Empty、Overdue、Completed、Filter result | PROPOSED |
 | SCR-PROFILE-001 | プロフィール | Screen | アカウント、通知設定、ユーザー設定を管理する | FR-AUTH-003、FR-NOT-001 | SCR-HOME-001 -> SCR-PROFILE-001 | Loading、保存成功、保存エラー、削除エラー | CONFIRMED（通知設定の配置） |
 | MOD-AI-001 | 全文翻訳 | Modal | AI解析後の全文翻訳を表示する | FR-AI-004 | SCR-AI-001 -> MOD-AI-001 -> SCR-AI-001 | Loading、長文Scroll、Translation error、Retry | PROPOSED |
-| MOD-TODO-001 | ToDo詳細 | Modal | ToDo候補の確認、編集、保存、完了、履歴確認を行う | FR-TODO-001、FR-TODO-002、FR-AI-003、FR-AI-005 | SCR-HOME-001、SCR-TODO-001、SCR-AI-001から表示 | 入力エラー、保存成功、保存エラー、Completed、Overdue | CONFIRMED |
+| MOD-TODO-001 | ToDo詳細 | Modal | Goal + Subtask候補の確認、combo選択、Subtaskの追加/削除/並べ替え/編集、Task Plan保存、完了、進捗確認を行う | FR-TODO-001、FR-TODO-002、FR-AI-003、FR-AI-005 | SCR-HOME-001、SCR-TODO-001、SCR-AI-001から表示 | 入力エラー、保存成功、保存エラー、Partial/Progress、Completed、Overdue | CONFIRMED |
 | MOD-AUTH-001 | アカウント削除確認 | Modal | アカウント削除を最終確認する | FR-AUTH-003 | SCR-PROFILE-001 -> MOD-AUTH-001 | Confirm、Cancel、Error、Success、Session invalidated | PROPOSED |
 
 ## 5. UI State一覧
@@ -76,13 +77,14 @@ status: Draft
 | STATE-GLOBAL-003 | Error | API、AI、保存 | エラー内容を表示し、保存済みと誤認させない |
 | STATE-GLOBAL-004 | Retry | AI、API、画像保存 | 安全な再試行を提供する。回数と一時データ保持はTBD |
 | STATE-GLOBAL-005 | Success | 登録、ToDo保存、画像保存、削除 | 成功を表示し、次の画面または状態へ遷移する |
-| STATE-DOC-001 | Camera permission | SCR-DOC-001 | 権限要求、拒否時の再試行または設定案内を表示する |
+| STATE-DOC-001 | Camera permission | SCR-DOC-001 | 初回はOS prompt、再Prompt不可の場合だけ設定案内を表示する |
 | STATE-DOC-002 | Image quality warning | SCR-DOC-002 | ぼけ、暗さ、傾き、反射、欠落を警告し再撮影を促す |
 | STATE-DOC-003 | Multi-page editing | SCR-DOC-002 | ページ順、削除、再撮影、追加を操作できる |
 | STATE-AI-001 | AI analyzing | SCR-AI-001 | 解析中を表示し、未確認の結果をToDoとして保存しない |
 | STATE-AI-002 | Partial / unknown result | SCR-AI-001、MOD-AI-001 | 未確認、分類不明などを明示し、ユーザー確認を求める |
 | STATE-AI-003 | AI timeout / Provider error | SCR-AI-001 | エラーと再試行を表示し、自動保存しない |
-| STATE-TODO-001 | Candidate selection | SCR-AI-001、MOD-TODO-001 | ToDo候補を個別に選択し、選択したものだけ保存する |
+| STATE-TODO-001 | Task Plan combo selection | SCR-AI-001、MOD-TODO-001 | GoalとSubtaskを一つのcomboとして選択し、combo単位で保存する。Subtaskの個別選択は行わない |
+| STATE-TODO-003 | Task Plan progress | MOD-TODO-001、SCR-TODO-001 | GoalとSubtaskの親子関係、選択数、完了数/総数を表示する |
 | STATE-TODO-002 | Completed / Overdue | Dashboard、SCR-TODO-001、MOD-TODO-001 | 未完了、完了、近日期限、期限超過を区別する |
 | STATE-PAY-001 | Payment empty / multiple records | SCR-HOME-001の支払欄 | 同月・同種類の複数recordを統合せず表示する |
 | STATE-ACCOUNT-001 | Account deletion result | SCR-PROFILE-001、MOD-AUTH-001 | 確認、成功、失敗、Session無効化を表示する |
@@ -120,4 +122,14 @@ status: Draft
 | 6 | 同月・同種類PaymentのDashboard内Grouping | TBD |
 | 7 | 請求書画像の保存ボタン位置と保存失敗時の表示 | TBD |
 | 8 | Notification Channel、Overdue時の扱い、Accessibility | TBD |
+
+## 8. 改訂履歴
+
+| Version | Date | 内容 |
+|---|---|---|
+| 0.1 | 2026/10/28 | 画面一覧、Modal一覧、UI State一覧の初版。 |
+| 0.2 | 2026/11/12 | `SCR-DOC-001`をKuraLife独自の中間Camera画面ではなくNative Document Scanner連携として整理。Before Captureから直接開く遷移と、Permission/Cancel/Error stateを更新。 |
+| 0.3 | 2026/11/12 | Product Owner承認のTask Plan（Goal + Subtask）表示、選択、進捗Stateを追加。 |
+| 0.4 | 2026/11/12 | GoalとSubtaskを一つのTask Plan comboとして選択するUIへ変更。個別Subtask selectionを廃止し、combo selectionを正規の状態として定義。 |
+| 0.5 | 2026/11/12 | Combo内Subtaskの追加・削除・並べ替えと、AIがstandaloneまたはGoal + Subtaskを返せる可変Task形を反映。 |
 

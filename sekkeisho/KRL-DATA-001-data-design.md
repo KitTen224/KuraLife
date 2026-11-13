@@ -2,7 +2,7 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 1.0
+version: 1.2
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 0.8 |
+| バージョン | 1.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -43,6 +43,7 @@ status: Draft - implementation reference
 ```text
 User
  ├─ UserProfile / UserDevice / NotificationSetting / NotificationRule
+ ├─ TaskPlan ──< ToDo（Goal ──< Subtask）
  ├─ ToDo ──< InvoiceImage / ToDoEvent / NotificationDelivery
  ├─ PaymentRecord (ToDo link optional) ──< InvoiceImage (Record link optional)
  ├─ AIUsageDaily ─< AIUsageEvent
@@ -63,6 +64,7 @@ User
 | `TBL-ANL-001` | AnalysisSession | Transient | 最大5分 | AI処理の状態。 |
 | `TBL-ANL-002` | AnalysisPage | Transient | Session中 | Page順と一時画像参照。 |
 | `TBL-ANL-003` | AnalysisCandidate | Transient | Save/Discardまで | Userが選択するAI Candidate。 |
+| `TBL-TASK-001` | TaskPlan | Transaction | Long-term | AI書類から保存した目標とSubtaskのまとまり。Document importanceと主期限を保持する。 |
 | `TBL-TODO-001` | ToDo | Transaction | Long-term | Userが確認して保存したTask。 |
 | `TBL-PAY-001` | PaymentRecord | Transaction | Long-term | Payment historyの個別Record。 |
 | `TBL-IMG-001` | InvoiceImage | Transaction | Userが保存した期間 | Private Storageの画像metadata。 |
@@ -121,7 +123,7 @@ outside Stage 3.
 |---|---|---|
 | AnalysisSession | `analysis_session_id`, `user_id`, `status`, `privacy_review_status`, `redaction_applied`, `explanation_language`, `retry_count`, `translation_result_ref`, `expires_at` | `privacy_review_status`は`required/confirmed/blocked`のTransient metadata。`redaction_applied`は実際に適用した場合だけ`true`。いずれもSessionと同じ5分LifecycleでPurgeし、Raw PII、検出座標、Raw labelをDurable保存しない。その他は`queued`、`analyzing`、`result`、`error`、`cancelled`、`expired`。 |
 | AnalysisPage | `analysis_page_id`, `analysis_session_id`, `page_no`, `temporary_object_ref`, `quality_status` | 1-10 page、順序を維持。Public URLやDB BLOBを作らない。 |
-| AnalysisCandidate | `candidate_id`, `analysis_session_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `source_page_no`, `save_status`, `saved_todo_id` | `unselected`、`saved`、`discarded`。Session期限または終了時にCandidate行を削除する。SaveされたToDoは独立して保持する。 |
+| AnalysisCandidate | `candidate_id`, `analysis_session_id`, `candidate_key`, `role`, `parent_candidate_key`, `sort_order`, `title`, `action`, `important_note`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `source_page_no nullable`, `save_status`, `saved_todo_id` | Independent actionは`standalone`、関連する複数ActionはGoal + Subtask package。`sort_order`はAI提案順とUserの並べ替え順を保持する。Session期限または終了時にCandidate行を削除する。SaveされたTaskPlan/ToDoは独立して保持する。 |
 
 AIを表示しただけではDurable dataを作成しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。AI Errorが2回目になった場合はReviewのため画像を一時保持し、同一Batchの3回目Retryは許可しない。
 
@@ -131,7 +133,8 @@ Providerの`candidates[].due_date`はBackendで検証後、AnalysisCandidate/API
 
 | Entity | 主な項目 | ルール |
 |---|---|---|
-| ToDo | `todo_id`, `user_id`, `title`, `action`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from` | `open`、`completed`、`deleted`。`completed`はUserの記録であり、銀行確認ではない。 |
+| TaskPlan | `task_plan_id`, `user_id`, `title`, `document_type_code`, `document_importance_code`, `due_at`, `status_code`, `created_from`, `idempotency_key` | User 1:N。関連Actionを保存する場合だけGoalと選択Subtaskを同じTransactionで作る。独立Actionは通常のstandalone ToDoとして保存し、TaskPlanを強制しない。Raw image/original textは持たない。 |
+| ToDo | `todo_id`, `user_id`, `task_plan_id nullable`, `parent_todo_id nullable`, `role`, `sort_order`, `source_page_no`, `title`, `action`, `important_note`, `category_code`, `importance_code`, `due_at`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from` | `standalone`、`goal`、`subtask`。GoalはSubtaskの親、SubtaskはGoalと同じTaskPlanを参照する。Goalの主期限は固定し、Subtaskの期限は今日〜主期限内。 |
 | PaymentRecord | `payment_record_id`, `user_id`, `todo_id nullable`, `record_title`, `category_code`, `billing_month nullable`, `issued_at`, `due_at`, `paid_at`, `payment_state`, amount | `unpaid`、`paid_by_user`、`unconfirmed`。同月・同種類を統合しない。対象月が読めない場合は未確認のまま保持し、ToDoを通常削除してもRecordを残す。 |
 | InvoiceImage | `invoice_image_id`, `user_id`, `todo_id`, `payment_record_id nullable`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, timestamps | `pending`、`saved`、`failed`、`deleted`。ToDoが所有し、Payment recordとのLinkはDashboardで正しい行の画像を選ぶための任意参照。Supabase Storage private bucketを使用する。 |
 | ToDoEvent | `todo_event_id`, `todo_id`, `user_id`, `event_type`, `event_at`, `metadata` | Historyを列追加で増やさずEventで拡張する。 |
@@ -267,3 +270,5 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 1.0 | 2026/11/09 | Stage 3 ToDo/Payment/Dashboard lifecycle, date-only due dates, transactional Payment unlink and currency-separated totals. |
 | 0.9 | 2026/11/09 | Stage 2 local integer user-id compatibility documented; production UUID alignment remains a pre-cloud gate. |
 | 0.8 | 2026/11/06 | AnalysisSessionへPrivacy Review status/Masking metadataのTransient設計を追加し、Data lifecycleとAccess controlを`KRL-SEC-001`と同期。Detector、Block範囲、Retentionは`PROPOSED/TBD`。 |
+| 1.1 | 2026/11/12 | Product Owner承認のTaskPlan、Goal/Subtask relation、document/task importance、important note、source deadlineとatomic保存境界を追加。 |
+| 1.2 | 2026/11/12 | AIがstandaloneまたはGoal + Subtaskを選択できる可変Task model、Candidateの`sort_order`、User追加Subtaskのnullable source pageを反映。 |

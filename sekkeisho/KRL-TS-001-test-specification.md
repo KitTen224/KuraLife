@@ -2,8 +2,8 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 1.0
-date: 2026/11/06
+version: 1.7
+date: 2026/11/12
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 0.9 |
+| バージョン | 1.7 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -38,7 +38,7 @@ Requirement -> User Flow -> Screen -> API -> Data -> Test Case
 |---|---|
 | Auth | Register、Login、Logout、Session expired、Account deletion |
 | Document | Camera permission、1-10 pages、順序、追加、削除、再撮影、Quality |
-| AI | Prompt、JSON schema、非同期処理、Quota、Retry、Timeout、Unknown/Null、Privacy |
+| AI | Prompt、JSON schema、自然言語品質、非同期処理、Quota、Retry、Timeout、Unknown/Null、Privacy |
 | ToDo | Candidate選択、編集、個別保存、未保存状態、完了、削除 |
 | Payment | 月/未確認月、発行日、期限、支払状態、複数Record、Dashboard個別編集・削除、ToDo削除後の履歴 |
 | Invoice image | 任意保存、ToDoとのpartial success、DetailからのRetry、Private storage、5分URL再取得 |
@@ -113,18 +113,22 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
-| TC-DOC-001 | 画面表示 | Homeで「書類を読み取る」を押し、Camera Permissionを許可/拒否する。 | 許可時はCameraへ進む。拒否時は理由、Retry、端末Settings、Cancelを表示し、主要Flowを誤って継続しない。 |
-| TC-DOC-002 | 処理 | D02を1-3 pagesで撮影し、追加、削除、再撮影、順序変更を行う。 | `page_no`順と画像の対応が保たれ、Reviewへ正しい順番で渡る。 |
+| TC-DOC-001 | 画面表示 | Homeで「書類を読み取る」を押し、Before CaptureでReadyを押してCamera Permissionを許可/拒否する。 | Ready後はKuraLifeの中間Camera画面を表示せずNative Document Scannerを直接開く。拒否時は理由、Retry、端末Settings、Cancelを表示し、主要Flowを誤って継続しない。 |
+| TC-DOC-002 | 処理 | D02を1-3 pagesで撮影し、Reviewのhorizontal railで選択、追加、削除、明示的な順序変更を行う。 | Page番号は1始まりで、Preview/active thumbnail/`page_no`順と画像の対応が保たれる。Retake専用Actionはない。 |
 | TC-DOC-003 | 入力チェック | 10 pagesを登録し、11ページ目を追加する。 | 10 pagesまでは許可し、11ページ目は同じBatchに追加しない。 |
 | TC-DOC-004 | 入力チェック | D03をReviewへ送る。 | Quality `NG`と問題箇所を表示し、AI送信をBlockする。再撮影で復帰できる。 |
 | TC-DOC-005 | 入力チェック | Quality `注意`の画像を確認して送信する。 | 問題内容を表示し、Userが明示確認した場合だけ送信できる。 |
 | TC-DOC-006 | 入力チェック | D07をClientとServerの両方へ送る。 | MIME、5 MB/page、30 MB/batch、page countをServerでも検証し、不正RequestをProviderへ送らない。 |
 
+| TC-DOC-007 | Stage 5 UX | Reviewで1、2、3ページを選択し、左右矢印、thumbnail、X delete、Add page、Native scanner Cancelを操作する。 | Page 0を表示せず、選択Previewとactive thumbnailが一致する。Add pageはNative Document Scannerを直接開き、Cancelは既存batch/languageを維持し、成功時だけ1ページ追加する。 |
+| TC-DOC-008 | Stage 5 Error | Mock failureを実行し、Reviewへ戻ってRetry/Keep editing/Cancelを操作する。 | Batchと言語が維持され、inline errorを表示する。自動無限Retryをせず、Cancel時だけTransient dataを破棄する。 |
+| TC-DOC-009 | Stage 5 navigation | Reviewで最後の1ページを削除し、削除確認後の遷移を確認する。 | Review空画面やCamera中間画面を表示せず、Native Document Scannerを直接開く。Cancel時はReviewの再試行状態に戻り、成功時は新しい1ページだけを追加する。 |
+
 ## 8. Functional test cases - AI and prompt
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
-| TC-AI-001 | 入力チェック | AI説明言語を未選択、または`vi`、`my`、`ne`、`id`、`km`、`ja_simple`で送信する。原文言語は`ja`とする。 | 未選択は送信不可。選択時はUI languageと分離して指定言語の説明を返す。`ja_simple`はやさしい日本語であり、原文の`ja`と混同しない。Test Evidenceに`kuralife-doc-v3`を記録する。 |
+| TC-AI-001 | 入力チェック | AI説明言語をSelect boxで未選択、または`vi`、`my`、`ne`、`id`、`km`、`ja_simple`で送信する。原文言語は`ja`とする。 | 未選択は日本語を既定値として送信する。選択時はUI languageと分離して指定言語の説明を返す。`ja_simple`は説明言語の日本語であり、原文の`ja`と混同しない。Test Evidenceに`kuralife-doc-v3`を記録する。 |
 | TC-AI-002 | 処理 | D01を送信し、`202 Accepted`後にStatusをPollingする。 | 初期`queued` -> `analyzing` -> `result`となり、ReviewにInternal schema結果を表示する。`completed`をSession Statusに使わない。 |
 | TC-AI-003 | 処理 | D02を送信する。 | Page順、source page、複数ActionとCandidateの対応を保持する。ページを自動で並べ替えない。 |
 | TC-AI-004 | 処理 | AI quotaが0、1、4、5回使用済みのUserで送信する。 | 5回以内は許可。5回目後は`AI_DAILY_LIMIT_REACHED`、次のJapan日付でresetする。 |
@@ -141,7 +145,7 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AI-015 | 日付Mapping・Status | Providerの`due_date`に有効ISO日付、`null`、無効値を入れ、`error`から解析Retryする。 | 有効値/`null`だけが`API-DOC-002`、`analysis_candidates`、ToDo保存Requestの`due_at`へ同じ日付で渡る。時刻/Device Timezoneを補完しない。無効値は`null`とWarningで扱い、解析Retryは`error -> queued -> analyzing`となる。 |
 | TC-AI-016 | 令和日付の正規化 | 原文根拠とProvider出力に`令和元年5月1日 → 2019-05-01`、`令和8年10月31日 → 2026-10-31`、`令和元年4月30日`、`令和8年2月29日`、年/月/日の欠損、原文とISOの不一致を与える。 | 完全・有効で期限と明確な2件だけ同じ日付を`due_at`へ写す。開始日前・存在しない日付・欠損・不一致・期限の意味が不明な値は`null`とWarning。時刻とTimezoneを作らず、UserはReviewで修正できる。 |
 | TC-AI-017 | 書類分類 | 行政、保険、税金、住居・家賃、公共料金、学校関係の文書と分類が不明な文書を`kuralife-ai-result-v2`で解析する。旧v1または未知codeも注入する。 | 7 codeが`KRL-DATA-001` §4.0のLabel、`API-DOC-002`、Candidate、User確認後のToDoと一致する。`unknown`でもReview可能。旧v1・未知codeは成功として返さない。行政・保険・税金を統合しない。 |
-| TC-AI-018 | 重要度と近日期限 | 原文に根拠がある/ない重要な通知を解析し、Userが重要度を修正する。`due_at`まで3日/4日の未完了ToDoを表示する。 | 根拠不足は`unknown/未判定`で`高`を推測しない。User修正を保存し、3日以内だけ近日期限と表示する。AI判定のみで自動保存しない。 |
+| TC-AI-018 | 重要度と近日期限 | 原文に根拠がある/ない重要な通知を解析し、Userが重要度を修正する。`due_at`まで3日/4日の未完了ToDoを表示する。 | 根拠不足は`unknown/未判定`で`高`を推測しない。AI結果の重要度Chipは値のみ（High / Medium / Low / Unknown）で表示し、「Importance:」を表示しない。User修正を保存し、3日以内だけ近日期限と表示する。AI判定のみで自動保存しない。 |
 
 ### Stage 3 implementation execution contract
 
@@ -157,9 +161,15 @@ implementation evidence only.
 
 | Test ID | 区分 | 操作・入力 | 期待結果 |
 |---|---|---|---|
-| TC-TODO-001 | 画面表示 | AI resultの複数Candidateを表示する。 | 初期状態は未選択。CandidateとSaved ToDoの状態を区別する。 |
-| TC-TODO-002 | 処理 | Candidate Aだけを選択し、編集後にSaveする。 | 1 Requestで1 Candidateだけを保存し、ToDoを1件作成する。未選択BはToDo/List/Notificationに出ない。 |
-| TC-TODO-003 | 処理 | Candidate A保存後、残りCandidate Bを選択する。 | 同じAI result画面で残りを続けて選択・保存できる。保存済みAを二重保存しない。 |
+| TC-TODO-001 | 画面表示 | AI Explanationから`Add to ToDo`でGoal + Subtask Task Plan combo Reviewを開く。 | Explanationは候補編集を含まず、GoalとSubtaskを一つのcombo blockとして表示し、combo全体は初期状態未選択。CandidateとSaved ToDoを区別する。 |
+| TC-TODO-012 | Task Plan | comboを選択し、Goal、Subtask、Action、Important note、Document deadline、Task importance、source pageを確認する。 | 一つのcombo選択でGoalと全Subtaskが選択され、Document importanceとTask importanceを分離表示する。Goal/source deadline/titleは編集不可、Subtaskだけ許可された内容を編集できる。 |
+| TC-TODO-013 | 期限Validation | Subtask期限に今日より前、Document deadlineより後、範囲内の日付、未確認`null`を入力する。 | 今日〜Document deadline外は保存不可。範囲内または`null`だけが保存Requestへ進む。Goal deadlineは変更できない。 |
+| TC-TODO-014 | Atomic save | 選択したTask Plan comboを`Idempotency-Key`付き`POST /task-plans`で保存し、同じRequestをRetryする。 | Goal + combo内の全Subtaskが一つのTransactionで保存され、Retryで重複しない。失敗時はTask Planの半端なGoal/Subtaskを残さない。 |
+| TC-TODO-015 | Progress | Task PlanのSubtaskを一件ずつCompleteし、GoalとProgressを再取得する。 | `completed/total`が更新され、Subtask一件の完了をGoal全体の完了とは表示しない。 |
+| TC-TODO-002 | 処理 | Task Plan comboを選択・必要なSubtaskを編集し、Final `Save to ToDo`を押す。 | Final Save前はSaved ToDoを作らず、1 RequestでGoalとcombo内Subtaskを保存する。 |
+| TC-TODO-003 | 処理 | Task Plan comboのFinal Saveで失敗を発生させてRetryする。 | Goal + 全Subtaskを含むcomboのDraftを保持し、同じIdempotency-KeyでRetryしても重複Saved ToDoを作らない。 |
+| TC-TODO-016 | Combo編集 | Combo内Subtaskを削除し、別のSubtaskを追加して上下移動する。 | Goalは固定され、追加Subtaskは末尾に入り、source pageをnullのまま保持する。順序はSave RequestとSaved Task Planに反映される。 |
+| TC-TODO-017 | 有用性 | AIが明確なActionを含まない文書、独立Action一件、関連Action複数件を返す。 | 明確なActionなしは0件、独立Actionはstandalone一件、関連ActionはGoal + 有用なSubtaskだけとなる。汎用的な開始/終了Taskを自動生成しない。 |
 | TC-TODO-004 | 画面遷移 | Userが画像を見直すためReviewから`SCR-DOC-002`へ戻る。 | Userが選択した場合だけ戻る。画像変更後はAI resultをStaleにし、新しい解析として扱う。 |
 | TC-TODO-005 | 入力チェック | Due/Amount/ImportanceがunknownのCandidateを保存する。 | Userに必須入力を強制せず、unknownを保持する。誤った推測値を保存しない。 |
 | TC-TODO-006 | 確認 | Save前または一部Save後にAI result画面からBack/Cancelする。 | `保存せずに戻りますか`を表示する。Cancelは画面に残り、Confirmは`API-DOC-004`でTransient dataだけを削除する。Save成功数0件はHome、1件以上はToDo listへ進み、保存済みToDoを保持する。削除Errorは成功と表示しない。 |
@@ -167,6 +177,7 @@ implementation evidence only.
 | TC-TODO-008 | API・Retry | Candidate SaveをNetwork error後に同じ`Idempotency-Key`でRetryする。 | ToDoを二重作成せず、同じ成功結果を返す。異なるUserのCandidate IDは拒否する。 |
 | TC-TODO-009 | Review終了 | Candidate 0件、全件見送り、1件保存後に残件あり、全件保存、Save失敗後の各Sessionで「確認を終える」を押す。 | 保存成功数0件は`SCR-HOME-001`、1件以上は`SCR-TODO-001`へ進む。未保存Candidateが残る場合は`保存せずに戻りますか`で確認する。CancelはReviewへ残り、ConfirmはTransientだけを削除する。保存済みToDoは残り、失敗したSaveは件数に含めない。 |
 | TC-TODO-010 | 進捗・履歴 | ToDoを完了し、期限順/重要度順に並べ替える。Payment ToDoも完了する。 | 未完了/完了が分かれ、`completed_at`と履歴が残る。順序が指定どおりで、Payment完了を銀行確認と表示しない。 |
+| TC-TODO-011 | List-first UX | Open/overdue/due soon/completed/importanceのToDoをToDo screenで表示し、Quick complete/edit/deleteとsecondary Addを操作する。 | Overdue → Due soon → Importance → Remaining Openの順で表示し、Create formは既存Listより優先されない。DeleteはConfirm後に実APIを呼ぶ。 |
 | TC-PAY-001 | 処理 | D05から同月・同種類のPayment recordを2件保存する。 | 2 recordを別々に保持し、Dashboardで個別表示する。月/種類だけでUniqueにしない。 |
 | TC-PAY-002 | 画面表示 | DashboardのPayment欄をExpand/Collapseする。 | 同じDashboard領域内で詳細を開閉でき、複数recordを欠落・統合せず表示する。 |
 | TC-PAY-003 | 処理 | Invoice image Switch OFF/ONでToDoをSaveする。 | OFFはimage uploadを呼ばない。ONはToDo保存後にimage保存を行う。 |
@@ -283,3 +294,10 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: App Kill、期限後のAPI/Job拒否、Storage削除失敗・再試行・保存済みToDo保護をTestへ追加。 |
 | 1.0 | 2026/11/09 | Stage 3 implementation execution contract and evidence boundary for ToDo, Payment and Dashboard. |
 | 0.9 | 2026/11/06 | `FR-SEC-001`と`KRL-SEC-001`のPrivacy Review gate、`TC-PRIV-001〜007`、Log/Purge/Notification/Admin boundaryのTestを追加。全件`NOT RUN`、未確定のDetector/Block範囲は`TBD`。 |
+| 1.1 | 2026/11/10 | Stage 5 Core UX refinement: unified Review, child Add page, inline Mock failure, Explanation/Candidate separation, final-save boundary and list-first ToDo tests. |
+| 1.2 | 2026/11/12 | Native Document ScannerをReady/Add page/最終ページ削除から直接開く契約と、KuraLife中間Camera画面を表示しないRuntime testを追加。 |
+| 1.3 | 2026/11/12 | Explanation languageをSelect boxで選ぶUI、未選択時の日本語既定値、短い説明文をTest contractへ反映。 |
+| 1.4 | 2026/11/12 | AI解析結果の重要度Chipを値のみのCompact表示とし、「Importance:」の接頭辞を表示しない期待結果を追加。 |
+| 1.5 | 2026/11/12 | Product Owner承認のGoal + Subtask、Document/Task importance分離、期限lock/range、atomic保存、IdempotencyとProgressのTestを追加。 |
+| 1.6 | 2026/11/12 | Candidate個別選択をTask Plan combo選択へ修正。Goal + 全Subtaskの一括選択、初期未選択、combo単位の保存テストを反映。 |
+| 1.7 | 2026/11/12 | Promptの自然言語/非捏造/有用性ルール、standalone分岐、`next_steps`/`cautions`、Subtask追加/削除/並べ替えとnullable source pageのTestを追加。 |

@@ -2,8 +2,8 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.8
-date: 2026/11/06
+version: 1.6
+date: 2026/11/12
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -17,7 +17,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 0.8 |
+| バージョン | 1.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -68,7 +68,8 @@ status: Draft - implementation reference
 | UL-001 | `SCR-AUTH-001` | ユーザー登録 | P0 |
 | UL-002 | `SCR-AUTH-002` | ログイン | P0 |
 | UL-003 | `SCR-HOME-001` | ダッシュボード | P0 |
-| UL-004 | `SCR-DOC-001` | 書類撮影 | P0 |
+| UL-004A | `SCR-DOC-000` | 撮影前プライバシー準備 | P0 |
+| UL-004 | `SCR-DOC-001` | 書類撮影（Native Document Scanner） | P0 |
 | UL-005 | `SCR-DOC-002` | 撮影画像確認・送信 | P0 |
 | UL-006 | `SCR-AI-001` | AI解析結果確認 | P0 |
 | UL-007 | `MOD-TODO-001` | ToDo確認・詳細 | P0 |
@@ -142,7 +143,7 @@ status: Draft - implementation reference
 | `paymentRecordDelete` | Button + confirm state | Record名を確認して一件だけ削除。Cancel時は変更なし | ○ |
 | `invoiceImageView` | Button + inline image | `invoice_image_id`がある行だけ表示。開く時に5分URLを取得 | ○ |
 | `invoiceImageViewState` | State | Loading、URL期限切れ、取得/読込Error、画像なし | — |
-| `readDocumentButton` | Button | `SCR-DOC-001`へ | — |
+| `readDocumentButton` | Button | `SCR-DOC-000`へ | — |
 | `mainNavigation` | Navigation | Home / ToDo / Profile | — |
 | `dashboardStateMessage` | ErrorMessage | Empty / Error | — |
 
@@ -152,60 +153,80 @@ status: Draft - implementation reference
 
 **State:** Loading、Empty、Overdue、Due soon、Completed、Payment multiple/unknown month、Record edit validation/save、Delete confirm/cancel/error、Image loading/expired/error。
 
-### 4.4 画面レイアウト（画面名：書類撮影、画面ID：SCR-DOC-001）
+### 4.4A 画面レイアウト（画面名：撮影前プライバシー準備、画面ID：SCR-DOC-000）
 
-**内容:** Camera preview、撮影ガイド、Page counter、Capture button、撮影済みPage、Cancel。
+**内容:** Sensitive information guide、document type selection、manual cover example、Ready、Cancel。
 
 #### 項目説明
 
 | 項目ID | 部品 | 内容 | 入力可 |
 |---|---|---|:---:|
-| `cameraPreview` | Image | Camera preview | — |
-| `documentGuide` | Text | 撮影ガイド | — |
-| `pageCounter` | Text | `1/10` | — |
-| `captureButton` | Button | 1ページ撮影 | — |
-| `capturedPageList` | List | 撮影済みPage | — |
-| `captureCancelButton` | Button | Cancel | — |
-| `cameraPermissionState` | Permission | Retry / Settings / Cancel | — |
+| `privacyPreparationWarning` | Text/Card | 撮影前に氏名、住所、識別番号、口座番号など不要な情報を手動で覆う案内 | — |
+| `documentTypeSelect` | Radio cards | 書類種別を1つ選ぶ | ○ |
+| `manualCoverGuide` | Illustration/Card | 選択種別に対応する黒塗り例。自動検出・自動Maskingではない | — |
+| `captureReadyButton` | Button | KuraLifeの中間画面を挟まずNative Document Scannerを直接開く | — |
+| `preparationCancelButton` | Button | Transient stateを破棄してHomeへ戻る | — |
 
-**機能説明:** Userが1つの書類を1〜10ページ撮影する。
+**機能説明:** Userが撮影前に書類種別を選び、必要な情報を自分で覆うためのStage 5 mock guideを確認する。
 
-**処理内容:** Permission check → 撮影画像をTransient batchへ追加 → 10ページで追加停止 → 完了時`SCR-DOC-002`へ遷移。自動送信はしない。
+**処理内容:** 種別選択 → 種別ごとの手動Cover guide表示 → ReadyでNative Document Scannerを直接開く。Guideは実際の画像を検出・加工せず、Privacy保証やRedaction結果を表さない。
+
+**State:** 種別未選択、Guide表示、Cancel。
+
+### 4.4 Native Document Scanner連携（画面ID：SCR-DOC-001）
+
+**内容:** `expo-camera`のNative Document Scannerを直接開く。AndroidはGoogle ML Kitベース、iOSはVisionKitベースのNative UIを表示し、KuraLife独自のCamera中間画面は表示しない。
+
+#### 項目説明
+
+| 項目ID | 部品 | 内容 | 入力可 |
+|---|---|---|:---:|
+| `nativeDocumentScanner` | Native screen | Document edge detection、capture、crop、rotate、delete、page completionを担当 | — |
+| `cameraPermissionState` | Permission | 初回はOS prompt、再Prompt不可の場合だけSettings案内、Cancel | — |
+| `scannerResultState` | State | Cancel、Error、1-10 pages result | — |
+
+**機能説明:** Userが1つの書類を1〜10ページ撮影する。Native scannerを閉じると、成功時はReviewへ戻り、Cancel/Error時は現在のKuraLife画面に残って再試行できる。
+
+**処理内容:** `SCR-DOC-000`のReady → Permission check → Native scanner → 撮影画像をTransient batchへ追加 → 10ページで追加停止 → 完了時`SCR-DOC-002`へ遷移。自動送信はしない。ReviewのAdd pageと最終ページ削除後の再撮影も同じNative scannerを直接開く。
 
 **State:** Camera permission、Permission denied、Camera error、Capturing、Page limit。
 
 ### 4.5 画面レイアウト（画面名：撮影画像確認・送信、画面ID：SCR-DOC-002）
 
-**内容:** Page list、Image preview、Quality result、AI説明言語、Send button。
+**内容:** Image preview、horizontal page rail、Page add/delete/reorder、AI説明言語、Privacy/mock boundary、Send/Cancel action。
 
 #### 項目説明
 
 | 項目ID | 部品 | 内容 | 入力可 |
 |---|---|---|:---:|
-| `documentPageList` | List | Page順 | — |
+| `documentPageList` | Horizontal rail | Page順。選択Pageを1始まりで表示 | — |
 | `documentPagePreview` | Image | 現在のPage | — |
-| `pageRetakeButton` | Button | 再撮影 | — |
-| `pageDeleteButton` | Button | Page削除 | — |
+| `pageSelectButton` | Button | Thumbnailを選択しPreviewと同期 | — |
+| `pageDeleteButton` | IconButton | 各Thumbnailの`X`でPage削除 | — |
+| `pageNavigateButton` | Button | 左右矢印で選択Pageを移動。Reorderには使わない | — |
+| `pageReorderButton` | Button | 明示的にPage順を前後へ移動 | — |
+| `pageAddButton` | Button | Native Document Scannerを直接開き、成功時にReviewへ戻る | — |
 | `imageQualityState` | Text | OK / 注意 / NG | — |
 | `qualityMessage` | ErrorMessage | 問題箇所 | — |
-| `aiLanguageSelect` | Select | AI説明言語 | ○ |
+| `aiLanguageSelect` | Select box | AI説明言語を1つ選択。UI languageとは分離。未選択時は日本語 | ○ |
 | `privacyReviewBanner` | Banner | Privacy Review required / Sensitive found / Confirmed / Blocked | — |
 | `sensitiveInfoWarning` | Warning | 検出候補と理由。検出結果は安全性の保証ではない。 | — |
 | `redactionPreview` | Image/Text | 実装可能な場合だけ一時的にマスキングPreviewを表示 | — |
 | `privacyConfirmButton` | Checkbox/Button | UserがBatch単位で確認する | ○ |
-| `sendToAiButton` | Button | Privacy confirmed後に`SCR-AI-001`へ | — |
+| `sendToAiButton` | Button | Privacy confirmed + language selected後にMock/AIへ | — |
+| `captureCancelButton` | Button | Confirm後にTransient batchを破棄してHomeへ | — |
 
 **機能説明:** UserがPage、画像品質、Privacy ReviewおよびAI説明言語を確認して送信する。
 
-**処理内容:** Page編集 → Quality確認 → Privacy Review → Language選択 → AI送信。`OK`は送信可、`注意`は明示確認後、`NG`は再撮影まで送信不可。Privacy Reviewが`confirmed`でない場合、送信を開始しない。`sensitive_found`では理由と可能な場合のTransient Previewを示し、`blocked/error`では復帰操作だけを示す。Review UIはBackendのOwner check、Private Storage、Purgeの代替ではない。
+**処理内容:** Page選択 → Page削除/追加/順序変更 → Quality確認 → Review内Language選択 → Privacy/mock boundary → AI送信。表示Page番号は1始まりで、Preview、Thumbnail active state、Payload page orderを一致させる。Add pageはNative Document Scannerを直接開き、Cancel時は既存batchを変更しない。`OK`は送信可、`注意`は明示確認後、`NG`は送信不可。Privacy Reviewが`confirmed`でない場合、送信を開始しない。Mock failureはbatchと言語を保持したまま同Screenのinline Errorへ戻す。Review UIはBackendのOwner check、Private Storage、Purgeの代替ではない。
 
 **Trace:** `FR-SEC-001` → `KRL-SEC-001` → `KRL-AI-001` / `KRL-API-001`。
 
-**State:** Empty、Quality OK、Quality warning、Quality NG、Privacy review required、Sensitive found、Privacy confirmed、Privacy blocked/error、Language未選択、Sending、Retry。
+**State:** Empty、Quality OK、Quality warning、Quality NG、Privacy review required、Sensitive found、Privacy confirmed、Privacy blocked/error、Language未選択、Sending、Retry、Mock processing error。
 
 ### 4.6 画面レイアウト（画面名：AI解析結果確認、画面ID：SCR-AI-001）
 
-**内容:** AI status、Classification、Importance、Explanation、抽出値、全文翻訳、Candidate list、Save。
+**内容:** AI status、Classification、Explanation-first content、Warning、Original text accordion、Add to ToDo、Close。
 
 #### 項目説明
 
@@ -213,24 +234,47 @@ status: Draft - implementation reference
 |---|---|---|:---:|
 | `aiAnalysisState` | Loading | Analyzing / Error / Result | — |
 | `documentClassification` | Text | 行政 / 保険 / 税金 / 住居・家賃 / 公共料金 / 学校関係 / 分類不明。`KRL-DATA-001` §4.0のcodeをLabelへ変換。 | — |
-| `documentImportance` | Text | 高 / 中 / 低 / 未判定 | — |
+| `documentImportanceChip` | Chip | AIが分類した重要度を値のみ（High / Medium / Low / Unknown）で表示する。「Importance:」の接頭辞は表示しない。 | — |
 | `aiExplanation` | Card | 選択言語の説明 | — |
-| `extractedValues` | List | Due / Amount / Action | — |
+| `aiWarning` | Warning | 不確実性・Mock boundary | — |
+| `originalTextAccordion` | Disclosure | Original extracted text。初期状態はCollapsed | — |
 | `fullTranslationButton` | Button | `MOD-AI-001`を開く | — |
-| `candidateList` | List | ToDo Candidate | ○ |
-| `candidateSaveButton` | Button | `MOD-TODO-001`を開く | — |
-| `reviewFinishButton` | Button | 確認を終える。未保存Candidateがある場合は破棄確認へ進む。 | — |
-| `unsavedLeaveModal` | Modal | `保存せずに戻りますか` | — |
+| `candidateReviewButton` | Button | Candidateがある場合だけ`MOD-TODO-001`を開く | — |
+| `resultCloseButton` | Button | ToDoを保存せずHomeへ戻る | — |
 
 **機能説明:** UserがAI resultを確認し、保存するCandidateを選択する。
 
-**処理内容:** AI result表示 → Candidate選択 → Detail編集 → ToDo保存。Result表示だけでは保存しない。`確認を終える`で未保存Candidateがあれば既存のConfirmを表示し、現在のSessionでSaved ToDoが0件ならHome、1件以上ならToDo listへ進む。Candidateが0件でも結果を読んだ後に終了できる。保存済みToDoは破棄しない。
+**処理内容:** AI result表示 → Explanationを読む → 必要ならOriginal textを開く → `Add to ToDo`でCandidate Reviewへ進む。Candidate編集・選択はこのScreenで行わず、Result表示だけでは保存しない。Candidate 0件は理由を表示し、保存画面へ誘導しない。`Close`はToDoを作成せずHomeへ戻る。
 
 **State:** Analyzing、Partial/unknown、分類不明、未確認、Provider error、Retry、Candidate 0件、Candidate selection。
 
 **Privacy:** AI Error 2回目は期限内だけ画像をMemoryに保持してReviewへ戻れる。Cancel、App終了、Session expiry、Background 5分超過でLocalの未保存データを破棄する。App Kill時もServer側`JOB-ANL-PURGE-001`が固定5分の期限に従ってTransient Objectを削除し、期限後の再取得を許可しない。
 
-### 4.7 画面レイアウト（画面名：ToDo確認・詳細、画面ID：MOD-TODO-001）
+### 4.7 画面レイアウト（画面名：AI提案ToDo確認、画面ID：MOD-TODO-001）
+
+**内容:** Task PlanのGoal、Subtask list、円形Multi-select、Quick edit、Validation、Progress、Atomic Final Save、Cancel。
+
+| 項目ID | 部品 | 内容 | 入力可 |
+|---|---|---|:---:|
+| `taskPlanGoal` | Card | AIが返したGoal。Task Planの親として固定表示し、タイトル・主期限・source factは編集不可 | — |
+| `candidateList` | List inside Task Plan card | GoalとSubtaskを一つのTask Plan comboとして表示。初期状態はcombo全体が未選択 | ○ |
+| `candidateSourcePage` | Text | Source pageがある場合に表示 | — |
+| `candidateSelectControl` | Checkbox（円形表示） | Task Plan comboの外側に一つだけ表示。選択/解除はGoalと全Subtaskへ一括適用し、個別Subtaskの選択は行わない | ○ |
+| `candidateQuickEdit` | Form | SubtaskのAction/Important note/期限を編集。期限は今日〜Goal期限内。AI提案SubtaskのTitle/source factは編集不可。User追加Subtaskは入力時にTitleを設定し、source pageはnull | ○ |
+| `candidateAddSubtask` | Button/Form | Comboへ有用なSubtaskを追加。Title、Action、Important note、期限を入力し、追加時はcombo末尾へ置く | ○ |
+| `candidateRemoveSubtask` | Button | Combo内のSubtaskを一件削除。未保存のTransient draftだけを変更し、Saved ToDoは削除しない | ○ |
+| `candidateReorderSubtask` | Button | Subtaskを上/下へ一段移動し、combo内の実行順を変更する。Goalは移動しない | ○ |
+| `candidateImportance` | Chip | Task importanceを表示。Document importanceとは分離 | — |
+| `candidateCount` | Text | Combo選択状態と、内部Subtask数を表示 | — |
+| `taskPlanProgress` | Text | 選択数、GoalとSubtaskの関係、保存後に追跡する進捗を表示 | — |
+| `candidateSaveButton` | Button | `Save task plan`。この時だけ`API-TASK-PLAN-001`を呼ぶ | — |
+| `candidateCancelButton` | Button | Confirm後にDraftを破棄してHomeへ | — |
+
+**機能説明:** UserがMock/AIのGoal + Subtask packageを一時的に確認・編集し、Task Plan combo全体を明示的に選択してGoalと全Subtaskを一緒に保存する。
+
+**処理内容:** Goal確認 → Combo選択 → Subtaskの追加/削除/並べ替え → Quick edit → Validation → Atomic Final Save。Stage 5 MockではCandidate draftをin-memoryで保持し、raw image/original textをAsyncStorageや長期DBへ保存しない。Goal/source deadlineは固定、Subtask期限は今日〜Goal期限内。User追加Subtaskのsource pageはnullとし、ページ番号を推測しない。Save成功後はHomeへ戻る。Save失敗時はDraftを残してRetryする。同じIdempotency-Keyで再送してもTask Planを重複作成しない。
+
+### 4.8 画面レイアウト（画面名：ToDo確認・詳細、画面ID：MOD-TODO-002）
 
 **内容:** Bottom sheet、ToDo fields、Payment fields、Invoice image option、Save、Close。
 
@@ -256,9 +300,9 @@ status: Draft - implementation reference
 
 **State:** Validation、Save success/error、Completed、Overdue、Unknown value、Invoice image save error。
 
-### 4.8 画面レイアウト（画面名：ToDo一覧、画面ID：SCR-TODO-001）
+### 4.9 画面レイアウト（画面名：ToDo一覧、画面ID：SCR-TODO-001）
 
-**内容:** View selector、Sort、ToDo list、Status label、Empty state。
+**内容:** List-first ToDo list、Urgency/importance order、View selector、Quick actions、Secondary Add action、Empty state。
 
 #### 項目説明
 
@@ -269,11 +313,15 @@ status: Draft - implementation reference
 | `todoSortControl` | Select | 期限 / 重要度 | ○ |
 | `todoList` | List | 保存済みToDo | — |
 | `todoRow` | Card | Title / Due / Status | — |
+| `todoQuickCompleteButton` | Button | Open ToDoを完了記録 | — |
+| `todoQuickEditButton` | Button | Title/Dueを同Screenで編集 | — |
+| `todoQuickDeleteButton` | Button | Confirm後にOwner APIで削除 | — |
+| `todoAddButton` | IconButton | Manual Add。Listが主、Addはsecondary | — |
 | `todoEmptyState` | Text | Empty message / CTA | — |
 
 **機能説明:** Userが保存済みToDoを状態、期限および重要度で確認する。
 
-**処理内容:** ToDo取得 → View/Sort表示 → Row選択で`MOD-TODO-001`。OverdueまたはDue soonがある場合は初期Viewを`要対応`とする。
+**処理内容:** ToDo取得 → Overdue → Due soon → Importance → Remaining Openの順で表示 → Quick complete/edit/delete。OverdueまたはDue soonがある場合は初期Viewを`要対応`とする。Manual AddはHeaderのsecondary actionまたはEmpty state CTAから開き、既存Listより優先しない。
 
 **State:** Loading、Empty、Filter result、Overdue、Completed、Error。
 
@@ -359,7 +407,8 @@ status: Draft - implementation reference
 | App launch | Session check | Valid | `SCR-HOME-001` |
 | App launch | Session check | Invalid | `SCR-AUTH-002` |
 | `SCR-AUTH-002` | Login success | Valid credentials | `SCR-HOME-001` |
-| `SCR-HOME-001` | 書類読取 | Always | `SCR-DOC-001` |
+| `SCR-HOME-001` | 書類読取 | Always | `SCR-DOC-000` |
+| `SCR-DOC-000` | 撮影準備完了 | 種別選択済み | `SCR-DOC-001` |
 | `SCR-DOC-001` | 撮影完了 | 1〜10 pages | `SCR-DOC-002` |
 | `SCR-DOC-002` | Send | Quality valid + language selected | `SCR-AI-001` |
 | `SCR-AI-001` | Candidate編集 | Candidate exists | `MOD-TODO-001` |
@@ -409,3 +458,11 @@ status: Draft - implementation reference
 | 0.6 | 2026/10/30 | Round 1 B5/F03: Profileの09:00 JST表示、OS/App/Device状態とPush権限Errorを追加。 |
 | 0.7 | 2026/10/30 | Round 1 B6/NEW-04: Local state破棄とApp Kill時のServer期限Purgeを区別。 |
 | 0.8 | 2026/11/06 | `SCR-DOC-002`へPrivacy ReviewのComponent、State、送信GateとAccount deletionのLifecycle表示を追加。Detector・Masking・Block範囲は`PROPOSED/TBD`。 |
+| 0.9 | 2026/11/10 | Product Owner承認のUnified Review、child Add page、Explanation-first、Candidate Review分離、ToDo list-first UXを反映。 |
+| 1.0 | 2026/11/11 | HomeとCameraの間に`SCR-DOC-000`を追加。書類種別選択、手動で覆う情報のmock guide、Ready/Cancel動作を定義。自動Detector/Redactionは含めない。 |
+| 1.1 | 2026/11/12 | `SCR-DOC-001`をNative Document Scanner連携として定義。Before CaptureのReady、ReviewのAdd page、最終ページ削除後はいずれもKuraLifeの中間Camera画面を挟まずscannerを直接開く。 |
+| 1.2 | 2026/11/12 | Reviewの説明言語をSelect boxに変更し、短い説明文と日本語の既定値を定義。個別Radio cardの2行Gridは採用しない。 |
+| 1.3 | 2026/11/12 | AI解析結果の重要度Chipを値のみのCompact表示に統一し、「Importance:」の接頭辞を表示しない。 |
+| 1.4 | 2026/11/12 | Product Owner承認のTask Plan Goal/Subtask UI、円形選択、編集範囲、期限制約、進捗表示とatomic保存APIを反映。 |
+| 1.5 | 2026/11/12 | Candidateを個別選択するUIを廃止し、GoalとSubtaskを包むTask Plan comboを外側の一つの選択対象として定義。Goalは固定、Subtaskはcombo選択後に編集可能。 |
+| 1.6 | 2026/11/12 | Combo内Subtaskの追加・削除・上下移動、User追加Subtaskのnullable source page、AI提案の有用性優先を反映。 |

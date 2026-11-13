@@ -223,6 +223,121 @@ final class TodoPaymentDashboardTest extends TestCase
             ->assertJsonCount(2, 'data.payment_summary.totals_by_currency');
     }
 
+    public function test_task_plan_saves_goal_and_selected_subtasks_atomically_and_is_idempotent(): void
+    {
+        $token = $this->register('task-plan-owner@example.com');
+        $today = now('Asia/Tokyo')->toDateString();
+        $deadline = now('Asia/Tokyo')->addDays(5)->toDateString();
+        $payload = [
+            'title' => 'Complete the document procedure',
+            'document_type_code' => 'official_notice',
+            'document_importance_code' => 'medium',
+            'due_at' => $deadline,
+            'goal' => [
+                'title' => 'Complete the document procedure',
+                'action' => 'Finish the procedure described in the document.',
+                'important_note' => 'Goal source date is locked.',
+                'category_code' => 'administrative',
+                'importance_code' => 'high',
+                'due_at' => $deadline,
+                'source_page_no' => 1,
+            ],
+            'subtasks' => [[
+                'candidate_key' => 'mock-subtask-1',
+                'title' => 'Prepare documents',
+                'action' => 'Check and prepare the required documents.',
+                'important_note' => 'Confirm no required document is missing.',
+                'category_code' => 'administrative',
+                'importance_code' => 'medium',
+                'due_at' => $today,
+                'source_page_no' => 1,
+            ]],
+        ];
+
+        $first = $this->withToken($token)->postJson('/api/v1/task-plans', $payload, ['Idempotency-Key' => 'plan-key-001'])
+            ->assertCreated()
+            ->assertJsonPath('data.task_plan.progress.total', 1)
+            ->assertJsonPath('data.task_plan.goal.role', 'goal')
+            ->assertJsonPath('data.task_plan.subtasks.0.role', 'subtask');
+        $planId = $first->json('data.task_plan.task_plan_id');
+        self::assertSame(2, \App\Models\Todo::query()->where('task_plan_id', $planId)->count());
+        self::assertSame(
+            $this->userIdFor('task-plan-owner@example.com'),
+            \App\Models\Todo::query()->where('task_plan_id', $planId)->value('user_id'),
+        );
+
+        $this->withToken($token)->postJson('/api/v1/task-plans', $payload, ['Idempotency-Key' => 'plan-key-001'])
+            ->assertOk()
+            ->assertJsonPath('data.task_plan.task_plan_id', $planId);
+        self::assertSame(1, \App\Models\TaskPlan::query()->where('user_id', $this->userIdFor('task-plan-owner@example.com'))->count());
+    }
+
+    public function test_task_plan_rejects_subtask_after_document_deadline_and_hides_other_users_plan(): void
+    {
+        $ownerToken = $this->register('task-plan-owner-two@example.com');
+        $otherToken = $this->register('task-plan-other@example.com');
+        $deadline = now('Asia/Tokyo')->addDays(3)->toDateString();
+        $payload = [
+            'title' => 'Invalid task plan',
+            'document_type_code' => 'official_notice',
+            'document_importance_code' => 'medium',
+            'due_at' => $deadline,
+            'goal' => [
+                'title' => 'Invalid goal', 'action' => 'Do it', 'category_code' => 'administrative',
+                'importance_code' => 'high', 'due_at' => $deadline, 'source_page_no' => 1,
+            ],
+            'subtasks' => [[
+                'candidate_key' => 'late-child', 'title' => 'Late child', 'action' => 'Too late',
+                'category_code' => 'administrative', 'importance_code' => 'low',
+                'due_at' => now('Asia/Tokyo')->addDays(4)->toDateString(), 'source_page_no' => 1,
+            ]],
+        ];
+
+        $this->withToken($ownerToken)->postJson('/api/v1/task-plans', $payload, ['Idempotency-Key' => 'plan-key-002'])
+            ->assertStatus(422)
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR');
+
+        $this->withToken($ownerToken)->postJson('/api/v1/task-plans', [
+            ...$payload,
+            'title' => 'Valid plan',
+            'goal' => [...$payload['goal'], 'title' => 'Valid goal'],
+            'subtasks' => [],
+        ], ['Idempotency-Key' => 'plan-key-003'])->assertCreated();
+        $planId = \App\Models\TaskPlan::query()->where('user_id', $this->userIdFor('task-plan-owner-two@example.com'))->value('id');
+        $this->withToken($otherToken)->getJson('/api/v1/task-plans/'.$planId)->assertNotFound();
+    }
+
+    public function test_task_plan_accepts_user_added_subtask_without_inventing_source_page(): void
+    {
+        $token = $this->register('task-plan-manual-subtask@example.com');
+        $deadline = now('Asia/Tokyo')->addDays(5)->toDateString();
+
+        $this->withToken($token)->postJson('/api/v1/task-plans', [
+            'title' => 'User adjusted task plan',
+            'document_type_code' => 'official_notice',
+            'document_importance_code' => 'unknown',
+            'due_at' => $deadline,
+            'goal' => [
+                'title' => 'Submit the application',
+                'action' => 'Submit the application.',
+                'category_code' => 'administrative',
+                'importance_code' => 'unknown',
+                'due_at' => $deadline,
+                'source_page_no' => 1,
+            ],
+            'subtasks' => [[
+                'candidate_key' => 'manual-subtask-1',
+                'title' => 'Call the office',
+                'action' => 'Ask the office about the submission method.',
+                'category_code' => 'administrative',
+                'importance_code' => 'unknown',
+                'due_at' => null,
+            ]],
+        ], ['Idempotency-Key' => 'plan-key-manual-subtask'])
+            ->assertCreated()
+            ->assertJsonPath('data.task_plan.subtasks.0.source_page_no', null);
+    }
+
     private function register(string $email): string
     {
         return (string) $this->postJson('/api/v1/auth/register', [

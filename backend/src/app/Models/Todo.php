@@ -13,7 +13,8 @@ final class Todo extends Model
     use HasFactory, SoftDeletes;
 
     protected $fillable = [
-        'title', 'action', 'category_code', 'importance_code', 'due_at',
+        'task_plan_id', 'parent_todo_id', 'role', 'sort_order', 'source_page_no',
+        'title', 'action', 'important_note', 'category_code', 'importance_code', 'due_at',
         'amount_minor', 'currency_code', 'status_code', 'completed_at', 'created_from',
     ];
 
@@ -29,6 +30,21 @@ final class Todo extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function taskPlan(): BelongsTo
+    {
+        return $this->belongsTo(TaskPlan::class);
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_todo_id');
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_todo_id')->orderBy('sort_order')->orderBy('id');
     }
 
     public function category(): BelongsTo
