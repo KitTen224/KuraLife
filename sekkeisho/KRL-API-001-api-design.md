@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.13
+version: 0.14
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -206,7 +206,7 @@ Responseの各行は`payment_record_id`、`todo_id`（`null`可）、`record_tit
 | `payment` | `billing_month`、`issued_at`、`payment_state`。 |
 | `invoice_image_requested` | UserがInvoice image保存を選択した場合だけ`true`。 |
 
-Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Session/CandidateのOwner、Terminal状態、`expires_at`を同じDB Transactionで排他確認し、Purgeが先に確定したCandidateは保存しない。先にCommitされたToDoだけをDurableとして保持する。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。
+Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Session/CandidateのOwner、Terminal状態、`expires_at`を同じDB Transactionで排他確認し、Purgeが先に確定したCandidateは保存しない。先にCommitされたToDoだけをDurableとして保持する。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。Durable save transactionのcommit成功後にだけ、analysis sessionのTransient image/result/candidateを即時purgeし、状態を`saved-and-purged`として扱う。Save failureまたは結果不明時はTransientを保持し、Retryまたは固定5分TTL fallbackに委ねる。
 
 #### API-TODO-002 - 006
 
@@ -236,7 +236,7 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 
 - MobileからGeminiを直接呼ばない。Laravelの`AiDocumentAnalyzer` adapterを経由する。
 - API keyはBackend secret/envだけに保存し、ResponseやGitに出さない。
-- `GEMINI_MODEL_ID`はBackend configとし、MVPの初期値は`gemini-3.8-flash`とする。Mobile APIにモデル名を依存させない。
+- `GEMINI_MODEL_ID`はBackend configとし、MVPの初期値は`gemini-3.5-flash-lite`とする。Mobile APIにモデル名を依存させない。
 - Provider requestにはStructured OutputsのJSON schemaを指定し、Laravel側で意味的なValidationも行う。
 - GeminiのRaw JSONはMobileへ返さず、KuraLifeの内部schemaに変換する。
 - Laravel queueで非同期処理し、Provider timeoutは60秒、Analysis sessionは5分でExpiredにする。
@@ -246,10 +246,10 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 #### API-DOC-002 / 003 / 004
 
 - `GET /api/v1/analysis-sessions/{id}`：期限内は`queued`、`analyzing`、`result`、`error`を返す。`queued`と`analyzing`はPolling継続、`result`だけReview可能。OwnerのTerminal行または`expires_at <= Server now`ならDB行が残っていても`410 ANALYSIS_EXPIRED`、Purge済みまたは他Owner/不明IDなら`404 RESOURCE_NOT_FOUND`とし、いずれもTransient本文を返さない。`completed`はSession Statusとして使わない。
-- `POST /api/v1/analysis-sessions/{id}/retry`：同じBatchで1回だけRetryする。RetryもQuotaを1回消費する。
+- `POST /api/v1/analysis-sessions/{id}/retry`：同じBatchで1回だけRetryする。RetryもProduction quota enforcement時は1回消費する。UIは`SCR-DOC-002`の同じprimary actionを`Retry AI`に変更し、別Retry blockを表示しない。
 - AI解析Retryが許可された場合、`error -> queued -> analyzing`と遷移する。Active Sessionは`queued`と`analyzing`の両方を含む。
 - 2回目のAI Errorでは`AI_REVIEW_REQUIRED`を返し、画像をTransientとして保持してReviewまたはCancelへ戻す。3回目のRetryは不可。
-- `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Reviewの「確認を終える」、Logout、Session expiredまたはTimeout時にOwner Sessionを即時Terminal化し、Candidate/AI resultへのアクセスを止める。Terminal状態のCommitが成功したら`202 Accepted`でPurge受付を返す。Queue投入失敗でもServerの期限走査が拾う。Storage Objectの削除確認後にSession/Page metadataをHard Deleteする。Storage障害時に成功済みToDoを削除せず、Backendが後で再試行する。現在のSessionでSave成功したToDoの件数に応じた遷移先はMobileが`KRL-SF-002` §8.2に従い決める。
+- `DELETE /api/v1/analysis-sessions/{id}`：保存前Confirm、Reviewの「確認を終える」、close-without-save、Logout、Session expiredまたはTimeout時にOwner Sessionを即時Terminal化し、Candidate/AI resultへのアクセスを止める。Terminal状態のCommitが成功したら`202 Accepted`で即時Purge受付を返す。Queue投入失敗でもServerの期限走査が拾う。Storage Objectの削除確認後にSession/Page metadataをHard Deleteする。Storage障害時に成功済みToDoを削除せず、Backendが後で再試行する。現在のSessionでSave成功したToDoの件数に応じた遷移先はMobileが`KRL-SF-002` §8.2に従い決める。
 
 #### JOB-ANL-PURGE-001 - Server-side transient cleanup
 
@@ -289,11 +289,11 @@ Successは`202 Accepted`で、`analysis_session_id`、`status: queued`、`retry_
 
 | Field | 内容 |
 |---|---|
-| `daily_limit` | 5 provider requests/User/day。 |
+| `daily_limit` | Production gateの値は5 provider requests/User/day。local/device testing期間はquota enforcementを延期する。 |
 | `used` / `remaining` | Backend counterの値。 |
 | `reset_at` | `Asia/Tokyo`の次回00:00。 |
 
-Quality `NG`、Quota超過、Providerへ送信する前のValidation ErrorはQuotaを消費しない。Providerへ送信したRequestはSuccess/Errorに関係なく1回として数える。Backendに`AI_GLOBAL_DAILY_LIMIT`と`AI_ENABLED`を設け、費用またはPrivacy問題がある場合は全体停止できるようにする。
+Quality `NG`、Production quota超過、Providerへ送信する前のValidation ErrorはQuotaを消費しない。Providerへ送信したRequestはSuccess/Errorに関係なく1回として数える。local/device testingではこのQuota enforcementを適用しない。Backendに`AI_GLOBAL_DAILY_LIMIT`と`AI_ENABLED`を設け、費用またはPrivacy問題がある場合は全体停止できるようにする。Production quota enforcementは後続のrelease gateで有効化する。
 
 ### 6.4 Invoice image・Notification・Account
 
@@ -438,7 +438,7 @@ changing the MVP boundary:
 ## 11. チェックリスト
 
 - [ ] MobileがGemini API keyを持っていない。
-- [ ] Backendが5回/day/UserのQuotaを検査し、Retryも数える。
+- [ ] Production gateではBackendが5回/day/UserのQuotaを検査し、Retryも数える。local/device testingでは繰返し検証をQuotaでBlockしない。
 - [ ] 同一UserのAnalysisを1件に制限している。
 - [ ] Quality `NG`、Session expired、AI Error、Save Errorから復帰できる。
 - [ ] 未選択CandidateをToDoに保存しない。
@@ -466,3 +466,4 @@ changing the MVP boundary:
 | 0.8 | 2026/10/30 | Round 1 B6/NEW-04: 固定5分期限のServer判定、`JOB-ANL-PURGE-001`、Storage障害時の再試行を定義。 |
 | 0.12 | 2026/11/12 | Product Owner承認のGoal + Subtask Task Plan、atomic save、Idempotency-Key、owner boundary、deadline validationとprogress readを追加。 |
 | 0.13 | 2026/11/12 | AI task outputのstandalone/Task Plan分岐と、User追加Subtaskのnullable `source_page_no`を反映。Task Plan APIは関連Goal package用に限定し、独立Taskを無理にGoalへ変換しない。 |
+| 0.14 | 2026/11/13 | Stage 6 Batch 0: local/device testing時のquota enforcement延期（production gateは維持）、同一Sessionのinline Retry、即時cleanupと5分TTL fallbackを同期。 |

@@ -2,7 +2,7 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 1.7
+version: 1.8
 date: 2026/11/12
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -229,7 +229,7 @@ implementation evidence only.
 
 ### 12.1 AI quality acceptance target
 
-Labelled document setを用いて、Prompt version、Model ID、日時、結果を記録する。MVPの初期Model IDは`gemini-3.8-flash`とする。以下はschool test用の初期targetであり、実測後に更新する。
+Labelled document setを用いて、Prompt version、Model ID、日時、結果を記録する。MVPの初期Model IDは`gemini-3.5-flash-lite`とする。以下はschool test用の初期targetであり、実測後に更新する。
 
 | 指標 | 初期target | 判定方法 |
 |---|---:|---|
@@ -275,7 +275,7 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | Bank actual verification | OUT OF SCOPE | User記録の`paid_by_user`だけを検証する。 |
 | Next.js Web | OUT OF SCOPE | Mobile MVPの後に別計画とする。 |
 | Related-document check | OUT OF SCOPE | 現行MVPのAI contractに含めない。 |
-| Exact Gemini Model ID | DESIGN DECISION | `gemini-3.8-flash`。環境有効化前にAvailabilityとProvider termsを再確認する。 |
+| Exact Gemini Model ID | DESIGN DECISION | `gemini-3.5-flash-lite`。環境有効化前にAvailabilityとProvider termsを再確認する。 |
 | Current Provider quota/terms | TBD | Real PII有効化前に再確認する。 |
 | Final labelled dataset | TBD | AI evaluation開始前に作成する。 |
 | Privacy detector/block/masking decision | TBD | `KRL-SEC-001`の設計判断後にTest expected resultを確定する。 |
@@ -301,3 +301,4 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 1.5 | 2026/11/12 | Product Owner承認のGoal + Subtask、Document/Task importance分離、期限lock/range、atomic保存、IdempotencyとProgressのTestを追加。 |
 | 1.6 | 2026/11/12 | Candidate個別選択をTask Plan combo選択へ修正。Goal + 全Subtaskの一括選択、初期未選択、combo単位の保存テストを反映。 |
 | 1.7 | 2026/11/12 | Promptの自然言語/非捏造/有用性ルール、standalone分岐、`next_steps`/`cautions`、Subtask追加/削除/並べ替えとnullable source pageのTestを追加。 |
+| 1.8 | 2026/11/13 | Stage 6 Batch 0: model、local/device testing時のquota例外（production gate維持）、inline Retry AI、Sending/Analyzing overlay、即時cleanupと5分TTL fallbackのTest条件を追加。 |

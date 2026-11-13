@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 1.7
+version: 1.8
 date: 2026/11/12
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -437,3 +437,4 @@ graph LR
 | 1.5 | 2026/11/12 | Product Owner承認のGoal + Subtask Task Plan、Goal/source deadline lock、Subtask編集範囲、atomic `Save task plan`とprogress表示を反映。 |
 | 1.6 | 2026/11/12 | Goal + Subtaskを個別Candidateではなく一つのTask Plan comboとして選択・保存するFlowへ修正。 |
 | 1.7 | 2026/11/12 | AIがstandaloneまたはGoal + Subtaskを返せる可変Task形、Combo内Subtaskの追加/削除/並べ替え、User追加Subtaskのsource page nullを反映。 |
+| 1.8 | 2026/11/13 | Stage 6 Batch 0: `SCR-DOC-002`上のSending/Analyzing overlay、inline `Retry AI`、cancel/close/save-success時の即時Transient cleanupと5分TTL fallbackを反映。blank processing screenと別Retry blockは設けない。 |

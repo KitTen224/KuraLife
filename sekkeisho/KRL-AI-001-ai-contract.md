@@ -2,7 +2,7 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 1.0
+version: 1.1
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -34,11 +34,11 @@ status: Draft - implementation reference
 |---|---|---|
 | Provider | MVPの初期ProviderはGemini API。Laravel Backendだけが呼び出す。 | DESIGN DECISION |
 | Adapter | `AiDocumentAnalyzer` interfaceと`GeminiDocumentAnalyzer` implementationを分離する。 | DESIGN DECISION |
-| Model | MVPの固定値は`gemini-3.8-flash`。Backendの`GEMINI_MODEL_ID`で管理し、Mobileはmodel名を知らない。 | DESIGN DECISION |
+| Model | MVPの固定値は`gemini-3.5-flash-lite`。Backendの`GEMINI_MODEL_ID`で管理し、Mobileはmodel名を知らない。 | DESIGN DECISION |
 | Input | JPEG/PNGのページ画像をpage順に送信する。最大10ページ、1ページ5 MB、1 batch 30 MB。 | CONFIRMED |
 | Output | ProviderのRaw JSONは返さず、KuraLife内部schemaにparseして返す。 | DESIGN DECISION |
 | Processing | APIは`202 Accepted`、Laravel queueで非同期処理する。 | DESIGN DECISION |
-| Quota | Userごとに1日5 provider requests。Japan timeの00:00にresetする。 | CONFIRMED |
+| Quota | ProductionではUserごとに1日5 provider requestsをJapan timeの00:00にresetする。現在のlocal/device testing期間は繰返し検証を妨げるenforcementを適用しない。Production quota enforcementは後続のrelease gateである。 | CONFIRMED |
 | Retry | 同じbatchでAI retryは1回まで。2回目のprovider error後は画像を一時保持してReviewへ戻す。 | CONFIRMED |
 | Privacy | 開発中はmockまたは匿名化文書のみ。Free Tierで実在PIIを送らない。 | CONFIRMED |
 
@@ -82,12 +82,12 @@ graph TD
 |---:|---|---|
 | 1 | Mobile uploads ordered pages and `explanation_language`. | `analysis_session` is created as `queued`. |
 | 2 | Server validates owner, MIME, page count, size and image quality. | Invalid input stops before provider; quota is not consumed. |
-| 3 | Server checks `AI_ENABLED`, global limit, one-active-session rule and user quota. | Blocked request returns an explicit error. |
+| 3 | Server checks `AI_ENABLED`, global limit and one-active-session rule. Production quota is a later release gate; local/device testing does not block repeated verification on quota. | Blocked request returns an explicit error. |
 | 4 | Queue job builds the versioned prompt and sends pages in order through the adapter. | A provider request is counted once it is sent. |
 | 5 | Adapter validates JSON, normalizes dates/amounts and rejects unsafe or invalid values. | Valid result becomes transient candidates. |
 | 6 | Mobile polls `GET /analysis-sessions/{id}` and displays Review. | User can edit, select and save each candidate. |
 | 7 | Save is a single `POST /task-plans` for the confirmed goal and selected subtasks. | One transaction creates the durable goal/subtask package. |
-| 8 | Cancel, logout, expiry or background timeout purges transient image/result. | No unsaved AI result is retained long term. |
+| 8 | Cancel/close-without-save purges transient image/result immediately; successful durable save purges the remaining analysis session after commit. | `cancelled` or `saved-and-purged`; the fixed five-minute TTL is the fallback for app termination, network loss or cleanup failure. |
 
 全文翻訳は解析Resultが得られた後、Userが`MOD-AI-001`を開いた時だけ同じSessionの一時画像から作成する。解析Candidateの保存とは独立し、翻訳だけ失敗しても短い説明とCandidateを消さない。全文翻訳は`API-DOC-005`で取得し、`API-DOC-002`の解析Resultには含めない。
 
@@ -96,11 +96,11 @@ graph TD
 | Condition | Behavior |
 |---|---|
 | Provider timeout | Job is error. The sent request consumes one quota unit. |
-| First AI error | Show Retry. Retry consumes one additional quota unit. |
+| First AI error | `SCR-DOC-002`へ戻り、errorを一つのprimary action直上にinline表示する。primary actionを`Retry AI`へ変更し、Retry consumes one additional quota unit（production enforcement時）。別Retry blockは表示しない。 |
 | Second AI error | Keep the temporary image/session for Review recovery, mark `retry_exhausted`, and do not offer a third AI retry. |
 | Session older than 5 minutes | Server rejects access at immutable `expires_at`; `JOB-ANL-PURGE-001` deletes private objects before dropping their reference rows. Storage failure is retried and monitored. |
-| User leaves before Save | Confirm `保存せずに戻りますか`; after confirmation, purge transient data. |
-| Quality NG or quota blocked before provider | Stop before provider; quota is not consumed. |
+| User leaves before Save | Confirm `保存せずに戻りますか`; after confirmation, cancel/discard and purge transient data immediately. Save success purges only after the durable save commits. |
+| Quality NG or production quota blocked before provider | Stop before provider; quota is not consumed. Local/device testing does not apply this enforcement. |
 
 ### 4.2 Session status contract
 
@@ -110,7 +110,7 @@ graph TD
 | `analyzing` | Provider解析中。 | `result`、`error`、`cancelled`、`expired` |
 | `result` | 検証済みの一時ResultをReviewできる。全文翻訳は別Request。 | `cancelled`、`expired` |
 | `error` | 解析失敗。許可された1回のRetryで`queued`に戻る。 | `queued`、`cancelled`、`expired` |
-| `cancelled` / `expired` | Terminal。未保存データを復元しない。 | なし |
+| `cancelled` / `saved-and-purged` / `expired-and-purged` | Terminal。未保存データを復元しない。`saved-and-purged`はDurable save commit後、`cancelled`はCancel/close-without-save後、`expired-and-purged`は5分TTL fallback後に成立する。 | なし |
 
 `cancelled`/`expired`はServer内部のTerminal状態であり、公開APIはTransient本文を返さず、OwnerのTerminal行が残る間は`410 ANALYSIS_EXPIRED`、Hard Delete後は`404 RESOURCE_NOT_FOUND`にする。`completed`はAnalysis SessionのStatusとして使用しない。保存済みToDoの`completed`とは別概念である。Active Sessionの一意制約は`queued`と`analyzing`に適用する。
 
@@ -151,7 +151,7 @@ graph TD
 
 The Backend stores `AI_PROMPT_VERSION=kuralife-doc-v3` for the B3 category and Reiwa date instructions. The version is written to usage metadata and test evidence, but raw prompt text is not logged. Changing the field names, extraction rules or safety rules requires a new prompt version and regression test. 全文翻訳は別のversion付きContract `kuralife-translation-v1`を使用する。
 
-`gemini-3.8-flash`のStructured Outputsを使用し、`application/json`とKuraLife schemaをProvider requestに指定する。Structured OutputsはJSON形式を安定させるために使用するが、日付、金額、分類およびCandidateの意味的な正しさはLaravel側でも必ずValidationする。
+`gemini-3.5-flash-lite`のStructured Outputsを使用し、`application/json`とKuraLife schemaをProvider requestに指定する。Structured OutputsはJSON形式を安定させるために使用するが、日付、金額、分類およびCandidateの意味的な正しさはLaravel側でも必ずValidationする。
 
 ### 6.2 System instruction (implementation template)
 
@@ -313,7 +313,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 
 | Adapter responsibility | Rule |
 |---|---|
-| Configuration | Read `GEMINI_API_KEY`, `GEMINI_MODEL_ID=gemini-3.8-flash`, `GEMINI_THINKING_LEVEL=low`, timeout and prompt version from Backend secret/config. |
+| Configuration | Read `GEMINI_API_KEY`, `GEMINI_MODEL_ID=gemini-3.5-flash-lite`, `GEMINI_THINKING_LEVEL=low`, timeout and prompt version from Backend secret/config. |
 | Request | Send ordered images, system instruction and user prompt. Never expose key to Mobile. |
 | Translation request | Use the same ordered transient pages and Session language; validate `kuralife-translation-v1` before returning the user-facing text. |
 | Response | Return provider status, parsed internal result and safe error code. Never return raw provider JSON. |
@@ -325,11 +325,11 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 
 | Rule | Implementation |
 |---|---|
-| User quota | 5 requests per User per Japan calendar day. Backend is the source of truth. |
+| User quota | Production gateはJapan calendar dayあたりUserごと5 requests。local/device testing期間はenforcementを延期し、Backend counter/limitは後続のproduction readiness gateで有効化する。 |
 | Counting | Any request sent to the provider counts, including provider error. Pre-provider validation, quality NG and quota block do not count. |
 | Global stop | `AI_ENABLED=false` or `AI_GLOBAL_DAILY_LIMIT` stops provider calls before enqueue/send. |
 | Development | `AI_MODE=mock` or anonymized documents only. No real name, address, insurance number or real document photo. |
-| School test | Backend-only Gemini access, quota enabled, approved test documents, no raw PII in logs. |
+| Local/device test | Backend-only Gemini access, quota enforcement deferred for repeated verification, approved/anonymized test documents, no raw PII in logs. Production quota remains a later release gate. |
 | Public release | Re-check current provider quota, data-use, retention, cost and contract before using real PII. |
 | Retention | Session access expires at creation + 5 minutes and is not extended by retry/translation. Server purge starts at expiry even if the app was killed. Physical object deletion is verified and retried on failure; a strict 5-minute physical-deletion guarantee under outage remains unverified. Usage aggregate is kept 30 days. No long-term raw document store. |
 
@@ -338,7 +338,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | Error code | Cause | UI action |
 |---|---|---|
 | `AI_DISABLED` | Global switch is off. | Show maintenance message; return to Review. |
-| `AI_DAILY_LIMIT_REACHED` | User quota is used. | Show next reset time; do not retry. |
+| `AI_DAILY_LIMIT_REACHED` | Production User quota is used. | Show next reset time; do not retry. This gate is not enforced during local/device testing. |
 | `ANALYSIS_ALREADY_RUNNING` | Same User has an active session. | Open existing session or wait. |
 | `IMAGE_QUALITY_NG` | Image cannot be read. | Show page-level recapture guidance. |
 | `AI_PROVIDER_TIMEOUT` | Provider exceeds 60 seconds. | Show Retry if retry count is 0. |
@@ -380,7 +380,7 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 
 | Item | Status | Handling |
 |---|---|---|
-| Exact Gemini model ID | DESIGN DECISION | Use `gemini-3.8-flash`; verify availability and current provider terms before each environment is enabled. |
+| Exact Gemini model ID | DESIGN DECISION | Use `gemini-3.5-flash-lite`; verify availability and current provider terms before each environment is enabled. |
 | Current Free Tier quota and terms | TBD | Verify provider documentation before each environment is enabled. |
 | Prompt quality thresholds | PROPOSED | Define in `KRL-TS-001` and measure with labelled documents. |
 | AI architecture and deployment secrets | PROPOSED | Detail in `KRL-ADR-001`. |
@@ -401,3 +401,4 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | 0.8 | 2026/11/10 | Product Owner承認のStage 5 Mock boundary、Explanation/Candidate分離、Candidate cardinality、in-memory draftおよびFinal Saveを追加。Real Provider契約は変更しない。 |
 | 0.9 | 2026/11/12 | Product Owner承認のTask Plan（Goal + Subtask）をAI outputへ追加。Document importance、task importance、important note、source deadline lock、atomic `POST /task-plans`保存を反映。 |
 | 1.0 | 2026/11/12 | User reviewに基づき、Groundedな有用Taskだけを生成するPrompt、自然な言語表現、`ja_simple`のN3程度、説明末尾の次の行動/注意、standaloneまたはGoal + Subtaskの可変Task形、`sort_order`、`next_steps`、`cautions`を追加。 |
+| 1.1 | 2026/11/13 | Stage 6 Batch 0: `gemini-3.5-flash-lite`、local/device testing時のquota enforcement延期とproduction gate、inline Retry AI、即時Transient cleanupおよび5分TTL fallbackを反映。 |

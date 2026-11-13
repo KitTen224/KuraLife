@@ -2,7 +2,7 @@
 document_id: KRL-SF-001
 document_name: 画面一覧
 project_name: KuraLife
-version: 0.8
+version: 0.9
 date: 2026/11/11
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -438,3 +438,4 @@ SCR-PROFILE-001
 | 0.6 | 2026/11/06 | `FR-SEC-001`と`KRL-SEC-001`を追加し、`SCR-DOC-002`にPrivacy Reviewの状態、送信前Gate、Sensitive/Blockedの復帰を統合。検出・Block範囲は`PROPOSED/TBD`。 |
 | 0.7 | 2026/11/10 | Product Owner承認のUnified Review、child Add page、Explanation/Candidate分離、Final Save boundary、ToDo list-first UXを反映。 |
 | 0.8 | 2026/11/11 | HomeからCameraの前に`SCR-DOC-000`を追加。書類種別選択と、手動で覆う情報のStage 5 mock guideを定義。自動Detector/Redactionではないことを明記。 |
+| 0.9 | 2026/11/13 | Stage 6 Batch 0: `SCR-DOC-002`のSending/Analyzing overlay、inline error + `Retry AI`一つのprimary action、close/save/cancel時のTransient cleanupと5分TTL fallbackを追加。別Retry blockやblank processing screenは使用しない。 |
