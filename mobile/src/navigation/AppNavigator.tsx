@@ -8,13 +8,14 @@ import { colors, styles } from '../theme';
 import { DashboardScreen } from '../screens/DashboardScreen';
 import { DocumentPreparationScreen } from '../screens/DocumentPreparationScreen';
 import { DocumentReviewScreen } from '../screens/DocumentReviewScreen';
+import { MockAiReviewScreen } from '../screens/MockAiReviewScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
-import { MockAiProcessingScreen } from '../screens/MockAiProcessingScreen';
 import { MockAiResultScreen } from '../screens/MockAiResultScreen';
 import { CandidateReviewScreen } from '../screens/CandidateReviewScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { TodoScreen } from '../screens/TodoScreen';
+import { PaymentsScreen } from '../screens/PaymentsScreen';
 import type { MainTabParamList, RootStackParamList } from './types';
 
 type AuthStackParamList = { Login: undefined; Register: undefined };
@@ -24,7 +25,7 @@ const MainTabs = createBottomTabNavigator<MainTabParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabsNavigator() {
-  return <MainTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary, tabBarLabelStyle: { fontWeight: '600' } }}><MainTabs.Screen name="Home" component={DashboardScreen} /><MainTabs.Screen name="ToDo" component={TodoScreen} /><MainTabs.Screen name="Profile" component={ProfileScreen} /></MainTabs.Navigator>;
+  return <MainTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary, tabBarLabelStyle: { fontWeight: '600' } }}><MainTabs.Screen name="Home" component={DashboardScreen} /><MainTabs.Screen name="ToDo" component={TodoScreen} /><MainTabs.Screen name="Payments" component={PaymentsScreen} options={{ title: 'Bills' }} /><MainTabs.Screen name="Profile" component={ProfileScreen} /></MainTabs.Navigator>;
 }
 function SessionUnavailable() {
   const { error, retrySession, signOut } = useAuth();
@@ -32,7 +33,7 @@ function SessionUnavailable() {
 }
 
 function AuthenticatedApp() {
-  return <DocumentFlowProvider><RootStack.Navigator screenOptions={{ headerShown: false }}><RootStack.Screen name="MainTabs" component={MainTabsNavigator} /><RootStack.Screen name="DocumentPreparation" component={DocumentPreparationScreen} /><RootStack.Screen name="DocumentReview" component={DocumentReviewScreen} /><RootStack.Screen name="MockAiProcessing" component={MockAiProcessingScreen} /><RootStack.Screen name="MockAiResult" component={MockAiResultScreen} /><RootStack.Screen name="CandidateReview" component={CandidateReviewScreen} /></RootStack.Navigator></DocumentFlowProvider>;
+  return <DocumentFlowProvider><RootStack.Navigator screenOptions={{ headerShown: false }}><RootStack.Screen name="MainTabs" component={MainTabsNavigator} /><RootStack.Screen name="DocumentPreparation" component={DocumentPreparationScreen} /><RootStack.Screen name="DocumentReview" component={DocumentReviewScreen} /><RootStack.Screen name="MockAiReview" component={MockAiReviewScreen} /><RootStack.Screen name="MockAiResult" component={MockAiResultScreen} /><RootStack.Screen name="ProposedTaskCombo" component={CandidateReviewScreen} /><RootStack.Screen name="CandidateReview" component={CandidateReviewScreen} /></RootStack.Navigator></DocumentFlowProvider>;
 }
 
 export function AppNavigator() {

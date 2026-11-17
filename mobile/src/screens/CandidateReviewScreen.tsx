@@ -11,7 +11,7 @@ import { Card, Field, IconButton, PrimaryButton, SecondaryButton, StateMessage }
 import { formatDate } from '../utils/format';
 import { colors, styles } from '../theme';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'CandidateReview'>;
+type Props = NativeStackScreenProps<RootStackParamList, 'CandidateReview' | 'ProposedTaskCombo'>;
 
 function SelectionCircle({ selected, disabled, onPress, label }: { selected: boolean; disabled: boolean; onPress: () => void; label: string }) {
   return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: selected, disabled }} disabled={disabled} onPress={onPress} style={{ alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 }}>
@@ -78,7 +78,7 @@ function StandaloneCandidateCard({ candidate, selected, saved, onToggle }: { can
 
 export function CandidateReviewScreen({ navigation }: Props) {
   const { token, signOut } = useAuth();
-  const { result, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset } = useDocumentFlow();
+  const { result, analysisSessionId, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset } = useDocumentFlow();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
   const [addFormOpen, setAddFormOpen] = useState(false);
@@ -98,9 +98,14 @@ export function CandidateReviewScreen({ navigation }: Props) {
   const hasDraftChanges = selectedCandidateKeys.length > 0 || Object.keys(candidateDrafts).length > 0 || candidates.some((candidate) => candidate.candidate_key.startsWith('manual-subtask-'));
   const draftFor = (candidate: MockAiCandidate): CandidateDraft => candidateDrafts[candidate.candidate_key] || { action: candidate.action, importantNote: candidate.important_note || '', dueAt: candidate.due_at || '' };
   const leaveHome = () => { reset(); navigation.reset({ index: 0, routes: [{ name: 'MainTabs', params: { screen: 'Home' } }] }); };
+  const purgeTransientAnalysis = async () => {
+    if (!token || analysisSessionId === null) return;
+    try { await api.analysis.cancel(token, analysisSessionId); } catch { /* TTL fallback keeps cleanup retryable. */ }
+  };
+  const leaveHomeAfterCleanup = async () => { await purgeTransientAnalysis(); leaveHome(); };
   const cancel = () => {
-    if (!hasDraftChanges) { leaveHome(); return; }
-    Alert.alert('Discard task combo?', 'Your selection and subtask edits will be removed from this local draft.', [{ text: 'Keep reviewing', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: leaveHome }]);
+    if (!hasDraftChanges) { void leaveHomeAfterCleanup(); return; }
+    Alert.alert('Discard task combo?', 'Your selection and subtask edits will be removed from this local draft.', [{ text: 'Keep reviewing', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: () => { void leaveHomeAfterCleanup(); } }]);
   };
 
   const addSubtask = () => {
@@ -151,6 +156,7 @@ export function CandidateReviewScreen({ navigation }: Props) {
         for (const candidate of standalone) {
           await api.todos.create(token, { title: candidate.title, action: candidate.action, important_note: candidate.important_note, category_code: candidate.category_code, importance_code: candidate.importance_code, due_at: candidate.due_at, source_page_no: candidate.source_page_no }, `stage6-${candidate.candidate_key}`);
         }
+        await purgeTransientAnalysis();
         markCandidatesSaved(standalone.map((candidate) => candidate.candidate_key));
         leaveHome();
       } catch (reason) {
@@ -194,6 +200,7 @@ export function CandidateReviewScreen({ navigation }: Props) {
           };
         }),
       }, idempotencyKey.current);
+      await purgeTransientAnalysis();
       markCandidatesSaved(taskPlanKeys);
       leaveHome();
     } catch (reason) {

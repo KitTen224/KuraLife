@@ -2,7 +2,7 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 1.8
+version: 2.0
 date: 2026/11/12
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 1.7 |
+| バージョン | 2.0 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -32,7 +32,7 @@ status: Draft - implementation reference
 Login -> Dashboard -> 撮影前プライバシー準備 -> 書類撮影 -> 画像確認 -> Privacy Review -> AI解析 -> ToDo確認・保存
 ```
 
-Payment historyはDashboard内、Notification設定はProfile内で扱う。MVPでは独立したPayment Screen、Notification Screen、Welcome Screenを作成しない。
+Payment historyはDashboard内でも扱う。最新のProduct Owner決定により、定期的な支払予定を管理する独立したBills画面（`SCR-PAY-001`）をMain navigationへ追加する。Notification設定はProfile内で扱い、Notification ScreenとWelcome Screenは作成しない。
 
 ## 2. 記号と状態
 
@@ -303,7 +303,7 @@ graph LR
 
 ### 9.2 Paymentの重要ルール
 
-- Payment historyは`SCR-HOME-001`内で月別に表示する。
+- DashboardではPayment summaryを表示し、Bills（`SCR-PAY-001`）では同じ`payment_record`を使った月別のPayment historyを上部に表示する。
 - 同じ月・同じ種類のPayment recordを1つにまとめない。
 - 多い場合はPayment領域をExpand/Collapseする。
 - ToDo完了はUserの記録であり、銀行や支払先の確認ではない。
@@ -314,6 +314,18 @@ graph LR
 - Dashboard内の行で`API-PAY-001`を使って一件編集する。Payment編集はToDo期限・通知を自動更新しない。Record削除は対象を示してConfirmした後`API-PAY-002`で一件だけ行う。Cancelでは変更しない。
 - ToDoを削除した場合もPayment recordは残し、ToDoとのLinkだけを外す。ToDoに所有されるInvoice imageは既存の削除規則に従う。Recordだけの削除ではToDoとImageを残し、ImageのRecord Linkだけを外す。
 - 行に保存済み`invoice_image_id`がある時だけ「画像を表示」を出し、押した時に`API-IMG-002`から5分URLを取得してInline表示する。期限切れは再取得し、表示Errorと保存ErrorのRetryを混同しない。
+
+### 9.3 Bills・定期支払管理
+
+> Bills上部のPayment historyは、Scheduleの月セルと同じ`payment_record` Occurrenceを表示する。Bills Checkと支払いToDo完了は同じOccurrenceを更新し、関連ToDoも一度の操作で同期する。
+- Scheduleに紐付く月セルは`payment_records.payment_schedule_id`でOccurrenceを参照する。Bills Checkは`paid_by_user`と`paid_at`を同じRecordへ保存する。
+- `paid_by_user`への更新は銀行、Combiniまたは支払先の確認を意味しない。支払いToDoが紐付いている場合だけ、同じ操作でToDoを完了する。
+
+- Main navigationの`Bills`から`SCR-PAY-001`を開く。
+- Userは支払予定を、表示名、Category、Payment method、管理開始月、終了予定月で作成・削除できる。`Payment method`は`convenience_store/bank_transfer/automatic_card/other`とする。
+- BillsはCategoryごとに分け、横方向の月Boardで各月の未確認・User記録済みを表示する。
+- Userが月をCheckした時だけ`paid_by_user`相当の記録と`paid_at`を保存する。Checkは銀行、Combiniまたは支払先の確認を意味しない。
+- 実際の支払証跡画像の撮影・保存は現Batchでは対象外とし、将来の別決定までUIから提供しない。
 
 ## 10. FLOW-ACCOUNT-001 - Profile・Notification・削除
 
@@ -380,6 +392,8 @@ graph LR
 | `SCR-HOME-001` | ToDo | Always | `SCR-TODO-001` | 保存済みToDoを読む |
 | `SCR-HOME-001` | Payment行Edit | Record Owner | 同ScreenのEdit state | `API-PAY-001`で一件更新。ToDo/通知は維持 |
 | `SCR-HOME-001` | Payment行Delete confirm | Record Owner | 同ScreenのConfirm/結果state | `API-PAY-002`で一件削除。Cancel時は変更なし |
+| `SCR-HOME-001` | Bills navigation | Authenticated User | `SCR-PAY-001` | `Bills`を開く |
+| `SCR-PAY-001` | Payment schedule create/edit/delete | Record Owner | 同ScreenのForm/Confirm/結果state | `API-PAY-003`～`API-PAY-006` |
 | `SCR-HOME-001` | 画像を表示 | 保存済みImage IDあり | 同ScreenのInline image state | `API-IMG-002`を開く時に呼ぶ。期限切れなら再取得 |
 | `SCR-TODO-001` | Row select | Row exists | `MOD-TODO-001` | ToDoを編集 |
 | `MOD-TODO-001` | Due edit / Complete / Delete | Owner operation succeeds | 同ModalまたはToDo一覧 | 未送信NotificationをCancel。Due editは未来の予定だけ再計算 |
@@ -438,3 +452,5 @@ graph LR
 | 1.6 | 2026/11/12 | Goal + Subtaskを個別Candidateではなく一つのTask Plan comboとして選択・保存するFlowへ修正。 |
 | 1.7 | 2026/11/12 | AIがstandaloneまたはGoal + Subtaskを返せる可変Task形、Combo内Subtaskの追加/削除/並べ替え、User追加Subtaskのsource page nullを反映。 |
 | 1.8 | 2026/11/13 | Stage 6 Batch 0: `SCR-DOC-002`上のSending/Analyzing overlay、inline `Retry AI`、cancel/close/save-success時の即時Transient cleanupと5分TTL fallbackを反映。blank processing screenと別Retry blockは設けない。 |
+| 1.9 | 2026/11/17 | Product Owner決定によりPayment historyをDashboardだけの補助領域から拡張し、`SCR-PAY-001`のBills定期支払管理、月別Check、Payment methodおよびInvoice image延期を追加。 |
+| 2.0 | 2026/11/17 | Bills上部のPayment historyとScheduleのOccurrenceを同一`payment_record`で統合し、Bills Checkと支払いToDo完了を相互同期する契約を追加。 |

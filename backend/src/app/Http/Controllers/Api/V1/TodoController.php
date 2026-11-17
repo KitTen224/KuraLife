@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\PaymentRecord;
 use App\Models\Todo;
+use App\Services\PaymentCompletionService;
 use App\Support\ApiResponse;
 use App\Support\TodoPresenter;
 use Carbon\CarbonImmutable;
@@ -135,20 +136,15 @@ final class TodoController
         return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo->fresh())]);
     }
 
-    public function complete(Request $request, int $id): JsonResponse
+    public function complete(Request $request, int $id, PaymentCompletionService $paymentCompletion): JsonResponse
     {
         $todo = $this->ownedTodo($request, $id);
         if ($todo === null) {
             return $this->notFound($request);
         }
 
-        if ($todo->status_code === 'completed') {
-            return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo)]);
-        }
-
-        DB::transaction(function () use ($todo, $request): void {
-            $todo->update(['status_code' => 'completed', 'completed_at' => now()]);
-            $this->event($todo, $request, 'completed');
+        DB::transaction(function () use ($todo, $request, $paymentCompletion): void {
+            $paymentCompletion->completeTodo($todo, (int) $request->user()->getKey());
         });
 
         return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo->fresh())]);

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 final class PaymentRecord extends Model
 {
     protected $fillable = [
-        'user_id', 'todo_id', 'record_title', 'category_code', 'billing_month',
+        'user_id', 'todo_id', 'payment_schedule_id', 'record_title', 'category_code', 'billing_month',
         'issued_at', 'due_at', 'paid_at', 'payment_state', 'amount_minor', 'currency_code',
     ];
 
@@ -31,6 +31,11 @@ final class PaymentRecord extends Model
     public function todo(): BelongsTo
     {
         return $this->belongsTo(Todo::class);
+    }
+
+    public function paymentSchedule(): BelongsTo
+    {
+        return $this->belongsTo(PaymentSchedule::class);
     }
 
     public function category(): BelongsTo

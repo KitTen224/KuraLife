@@ -2,7 +2,7 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.14
+version: 0.16
 date: 2026/11/06
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.13 |
+| バージョン | 0.16 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -127,6 +127,10 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-TASK-PLAN-002` | `GET /task-plans/{id}` | Goal、Subtask、進捗を取得 | `MOD-TODO-001`、`SCR-TODO-001` | Yes |
 | `API-PAY-001` | `PATCH /payment-records/{id}` | Payment recordを一件編集 | `SCR-HOME-001` | Yes |
 | `API-PAY-002` | `DELETE /payment-records/{id}` | Payment recordを一件削除 | `SCR-HOME-001` | Yes |
+| `API-PAY-003` | `GET /payment-schedules` | Ownerの定期支払Schedule一覧 | `SCR-PAY-001` | Yes |
+| `API-PAY-004` | `POST /payment-schedules` | 定期支払Schedule作成 | `SCR-PAY-001` | Yes |
+| `API-PAY-005` | `PATCH /payment-schedules/{id}` | 定期支払Schedule編集 | `SCR-PAY-001` | Yes |
+| `API-PAY-006` | `DELETE /payment-schedules/{id}` | 定期支払Schedule削除 | `SCR-PAY-001` | Yes |
 | `API-IMG-001` | `POST /todos/{id}/invoice-image` | Invoice image保存・Retry | `MOD-TODO-001` | Yes |
 | `API-IMG-002` | `GET /invoice-images/{id}/view-url` | Owner確認後、5分のView URLを発行 | `SCR-HOME-001`、`MOD-TODO-001` | Yes |
 | `API-PROFILE-001` | `GET /me` | Profile取得 | `SCR-PROFILE-001` | Yes |
@@ -185,10 +189,17 @@ Responseの各行は`payment_record_id`、`todo_id`（`null`可）、`record_tit
 
 #### API-PAY-001 / 002 - Payment record個別操作
 
-- `PATCH /api/v1/payment-records/{id}`：OwnerのRecord IDだけを対象に、`record_title`、`category_code`、`billing_month`、`issued_at`、`due_at`、`paid_at`、`payment_state`、`amount_minor`を部分更新する。`todo_id = null`でも許可する。`record_title`は空でない文字列、`category_code`は`KRL-DATA-001` §4.0の7 code、`payment_state`は`unpaid/paid_by_user/unconfirmed`とし、この3項目に`null`を許さない。Amountは`null`または0以上、`billing_month`は`YYYY-MM`または`null`、その他の日付は有効な`YYYY-MM-DD`または`null`。月はDBに月初日で保存する。`currency_code`は既存値を維持する。Requestで省略したFieldは維持し、Nullable fieldへの明示的な`null`だけを未確認値として保存する。未確認月はDashboardの専用区分へ表示する。Responseは更新した一件の`payment_record_id`とFieldsを返す。
-- このPatchはToDoの`due_at`、`amount_minor`、完了状態や通知予定を自動変更しない。ToDoを変える場合は`API-TODO-004`を使う。`paid_by_user`はUserの記録であり、`paid_at`が不明なら推測した日付を作らない。
+- `PATCH /api/v1/payment-records/{id}`：OwnerのRecord IDだけを対象に、`record_title`、`category_code`、`billing_month`、`issued_at`、`due_at`、`paid_at`、`payment_state`、`amount_minor`、`payment_schedule_id`を部分更新する。`todo_id = null`でも許可する。`record_title`は空でない文字列、`category_code`は`KRL-DATA-001` §4.0の7 code、`payment_state`は`unpaid/paid_by_user/unconfirmed`とし、この3項目に`null`を許さない。Amountは`null`または0以上、`billing_month`は`YYYY-MM`または`null`、その他の日付は有効な`YYYY-MM-DD`または`null`。月はDBに月初日で保存する。`payment_schedule_id`を指定した場合は同じOwnerのScheduleとCategoryを検証し、同一Schedule・月のOccurrenceを二重作成しない。Responseは更新した一件の`payment_record_id`とFieldsを返す。
+- `paid_by_user`への更新はUserの記録であり、`paid_at`が省略された場合は更新日を保存する。Payment recordにOwnerのToDoが紐付いている場合、同じTransactionでToDoを`completed`にする。逆に`API-TODO-005`で支払いToDoを完了した場合も、紐付く未完了Payment recordを`paid_by_user`へ更新する。これは銀行・Combini・支払先の確認ではない。
 - `unpaid/unconfirmed`に変更するRequestは`paid_at=null`を明示し、Backendは状態と支払日の矛盾を`422 VALIDATION_ERROR`で拒否する。`paid_by_user`の`paid_at`はUserが実際の日付を記録した場合だけ保存し、不明なら`null`を許す。
 - `DELETE /api/v1/payment-records/{id}`：OwnerがDashboardの一件削除をConfirmした後、そのRecordだけをHard Deleteし`204 No Content`を返す。関連Imageの`payment_record_id`は`NULL`にし、ToDoとそのImageは残す。他の同月・同種類Recordを削除しない。異なるOwnerまたは存在しないIDは`404 RESOURCE_NOT_FOUND`とし、他人のRecordの存在を示さない。
+
+#### API-PAY-003～006 - Payment schedule
+
+- `GET /api/v1/payment-schedules`はBearer tokenのUserがOwnerであるScheduleだけを返し、`start_month ASC, id ASC`で並べる。Responseは`payment_schedule_id`、`schedule_title`、`category_code`、`payment_method`、`start_month`、`end_month`およびScheduleに紐付く`payment_records`を含み、月は`YYYY-MM`で返す。
+- `POST /api/v1/payment-schedules`は`schedule_title`（1～200文字）、既存Categoryの`category_code`、`payment_method`（`convenience_store/bank_transfer/automatic_card/other`）、`start_month`、`end_month`を受ける。月は`YYYY-MM`または月初日の`YYYY-MM-01`を受け、月初日として保存する。終了月が開始月より前なら`422 VALIDATION_ERROR`とする。
+- `PATCH /api/v1/payment-schedules/{id}`と`DELETE /api/v1/payment-schedules/{id}`はOwnerのIDだけを対象にし、他Userの存在を推測できる応答を返さない。削除はScheduleだけを削除し、既存のPayment recordは変更しない。
+- Scheduleは月Boardの管理範囲を定義し、紐付く`payment_records`が存在する月は同じOccurrenceとして表示する。まだRecordがない未来月の生成・AIによるRecurring判定は後続Batchで追加する。Invoice imageの撮影・保存・検証は現Batchの対象外とする。
 
 #### API-TODO-001 - Candidate保存
 
@@ -213,7 +224,7 @@ Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存し
 - `GET /api/v1/todos`：`view=all|overdue|due_soon|completed`、`sort=due_at_asc|importance_desc|created_at_desc`、最大20件/page。
 - `GET /api/v1/todos/{id}`：ToDo detail取得。ToDoが有効な場合、関連するPayment record IDと保存済みInvoice image IDの一覧も返す。URLやStorage keyは返さない。
 - `PATCH /api/v1/todos/{id}`：`title`、`action`、`due_at`、`amount`、`importance`を編集する。既存の`payment`編集を同時に送る場合は対象`payment_record_id`を必須にし、Owner/ToDo一致を確認して一件だけ更新する。複数Recordを月やCategoryで推測して選ばない。ToDoの`due_at`とPaymentの`due_at`は別Fieldであり、明示されない側を自動変更しない。ToDoの`due_at`を変えた場合だけ未送信ReminderをCancelし、新しい未来の予定を再計算する。
-- `POST /api/v1/todos/{id}/complete`：Userの完了記録を保存し、未送信/Retry待ちNotificationをCancelする。
+- `POST /api/v1/todos/{id}/complete`：Userの完了記録を保存し、未送信/Retry待ちNotificationをCancelする。紐付くPayment recordがあれば同じTransactionで`payment_state=paid_by_user`、`paid_at=completed_at`へ更新する。Payment recordがないToDoにはPaymentを推測作成しない。
 - `DELETE /api/v1/todos/{id}`：Confirm後にSoft Deleteする。同じDB Transactionで紐付くPayment recordの`todo_id`を`NULL`にし、Record履歴は保持する。関連Invoice imageは既存Policyに従って削除し、以後新しいView URLを発行しない。未送信/Retry待ちNotificationもCancelする。FKのON DELETE SET NULLだけに依存しない。
 
 ### 6.3 AI解析・Gemini API
@@ -467,3 +478,5 @@ changing the MVP boundary:
 | 0.12 | 2026/11/12 | Product Owner承認のGoal + Subtask Task Plan、atomic save、Idempotency-Key、owner boundary、deadline validationとprogress readを追加。 |
 | 0.13 | 2026/11/12 | AI task outputのstandalone/Task Plan分岐と、User追加Subtaskのnullable `source_page_no`を反映。Task Plan APIは関連Goal package用に限定し、独立Taskを無理にGoalへ変換しない。 |
 | 0.14 | 2026/11/13 | Stage 6 Batch 0: local/device testing時のquota enforcement延期（production gateは維持）、同一Sessionのinline Retry、即時cleanupと5分TTL fallbackを同期。 |
+| 0.15 | 2026/11/17 | Product Owner決定によりBillsの定期支払Schedule API（API-PAY-003～006）、Owner isolation、月初日Normalize、Invoice image延期を追加。 |
+| 0.16 | 2026/11/17 | Payment recordにSchedule linkを追加し、ScheduleのOccurrence、Bills Check、Payment history、支払いToDo完了を同じRecordで同期。 |

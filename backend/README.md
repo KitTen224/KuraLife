@@ -32,6 +32,15 @@ The API is available only on the local machine:
 http://localhost:8080/api/v1/health
 ```
 
+`docker compose up -d` also starts the local queue `worker` and `scheduler`
+services. The worker processes `AnalyzeDocumentJob`; the scheduler runs the
+five-minute transient-session purge every minute. Inspect them with:
+
+```powershell
+docker compose ps
+docker compose logs --tail=100 worker scheduler
+```
+
 PostgreSQL is available to local tools at `127.0.0.1:54329`; application
 containers use the Compose hostname `db:5432`.
 
@@ -42,6 +51,7 @@ docker compose config
 docker compose exec app php artisan about
 docker compose exec app php artisan migrate:status
 docker compose exec app php artisan test
+docker compose exec app php artisan schedule:list
 Invoke-RestMethod http://localhost:8080/api/v1/health
 ```
 

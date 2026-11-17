@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { moveCandidateKey, toggleCandidateGroupKeys, type CandidateDraft } from './candidateFlow';
 import { movePageById } from './pageFlow';
+import { DEFAULT_MOCK_AI_MODE } from './aiMode';
 import { MAX_DOCUMENT_PAGES, type DocumentPage, type DocumentTypeCode, type ExplanationLanguage, type MockAiCandidate, type MockAiMode, type MockAiResult } from './types';
 
 type DocumentFlowContextValue = {
@@ -9,6 +10,7 @@ type DocumentFlowContextValue = {
   explanationLanguage: ExplanationLanguage | null;
   privacyReviewStatus: 'required' | 'confirmed';
   mockMode: MockAiMode;
+  analysisSessionId: string | number | null;
   result: MockAiResult | null;
   reviewError: string | null;
   candidateDrafts: Record<string, CandidateDraft>;
@@ -22,6 +24,7 @@ type DocumentFlowContextValue = {
   setExplanationLanguage: (language: ExplanationLanguage) => void;
   confirmPrivacyReview: () => void;
   setMockMode: (mode: MockAiMode) => void;
+  setAnalysisSessionId: (sessionId: string | number | null) => void;
   setResult: (result: MockAiResult | null) => void;
   setReviewError: (message: string | null) => void;
   ensureCandidateDraft: (candidateKey: string, draft: CandidateDraft) => void;
@@ -42,7 +45,8 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
   const [documentType, setDocumentType] = useState<DocumentTypeCode | null>(null);
   const [explanationLanguage, setExplanationLanguage] = useState<ExplanationLanguage | null>(null);
   const [privacyReviewStatus, setPrivacyReviewStatus] = useState<'required' | 'confirmed'>('required');
-  const [mockMode, setMockMode] = useState<MockAiMode>('success');
+  const [mockMode, setMockMode] = useState<MockAiMode>(DEFAULT_MOCK_AI_MODE);
+  const [analysisSessionId, setAnalysisSessionId] = useState<string | number | null>(null);
   const [result, setResult] = useState<MockAiResult | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [candidateDrafts, setCandidateDrafts] = useState<Record<string, CandidateDraft>>({});
@@ -112,7 +116,8 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
     setDocumentType(null);
     setExplanationLanguage(null);
     setPrivacyReviewStatus('required');
-    setMockMode('success');
+    setMockMode(DEFAULT_MOCK_AI_MODE);
+    setAnalysisSessionId(null);
     setResult(null);
     setReviewError(null);
     setCandidateDrafts({});
@@ -126,6 +131,7 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
     explanationLanguage,
     privacyReviewStatus,
     mockMode,
+    analysisSessionId,
     result,
     reviewError,
     candidateDrafts,
@@ -139,6 +145,7 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
     setExplanationLanguage,
     confirmPrivacyReview,
     setMockMode,
+    setAnalysisSessionId,
     setResult,
     setReviewError,
     ensureCandidateDraft,
@@ -150,7 +157,7 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
     updateCandidateDraft,
     markCandidatesSaved,
     reset,
-  }), [pages, documentType, explanationLanguage, privacyReviewStatus, mockMode, result, reviewError, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, addPage, setDocumentType, replacePage, removePage, movePage, setExplanationLanguage, confirmPrivacyReview, setMockMode, setResult, setReviewError, ensureCandidateDraft, toggleCandidate, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset]);
+  }), [pages, documentType, explanationLanguage, privacyReviewStatus, mockMode, analysisSessionId, result, reviewError, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, addPage, setDocumentType, replacePage, removePage, movePage, setExplanationLanguage, confirmPrivacyReview, setMockMode, setAnalysisSessionId, setResult, setReviewError, ensureCandidateDraft, toggleCandidate, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset]);
 
   return <DocumentFlowContext.Provider value={value}>{children}</DocumentFlowContext.Provider>;
 }

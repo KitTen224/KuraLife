@@ -50,6 +50,7 @@ export type TaskPlan = {
 export type PaymentRecord = {
   payment_record_id: number;
   todo_id: number | null;
+  payment_schedule_id: number | null;
   record_title: string;
   category_code: string;
   billing_month: string | null;
@@ -59,6 +60,18 @@ export type PaymentRecord = {
   payment_state: 'unpaid' | 'paid_by_user' | 'unconfirmed';
   amount_minor: number | null;
   currency_code: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type PaymentSchedule = {
+  payment_schedule_id: number;
+  schedule_title: string;
+  category_code: string;
+  payment_method: 'convenience_store' | 'bank_transfer' | 'automatic_card' | 'other';
+  start_month: string;
+  end_month: string;
+  payment_records: PaymentRecord[];
   created_at: string;
   updated_at: string;
 };
@@ -104,6 +117,8 @@ export type AnalysisUploadResponse = {
   retry_count: number;
   quota_remaining?: number;
 };
+
+export type AnalysisRetryResponse = AnalysisUploadResponse;
 
 export type AnalysisCandidate = {
   candidate_key: string;

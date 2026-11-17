@@ -55,6 +55,50 @@ final class AnalysisSessionTest extends TestCase
             ->assertStatus(409)->assertJsonPath('error.code', 'ANALYSIS_ALREADY_RUNNING');
     }
 
+    public function test_error_session_can_be_retried_once_on_the_same_session(): void
+    {
+        Queue::fake();
+        $user = User::factory()->create();
+        $token = $this->token($user);
+        $created = $this->withToken($token)->post('/api/v1/analysis-sessions', $this->payload('confirmed'))
+            ->assertStatus(202);
+        $id = (string) $created->json('data.analysis_session_id');
+        AnalysisSession::findOrFail($id)->update(['status' => 'error', 'last_error_code' => 'AI_ANALYSIS_FAILED']);
+
+        $this->withToken($token)->postJson('/api/v1/analysis-sessions/'.$id.'/retry')
+            ->assertStatus(202)
+            ->assertJsonPath('data.analysis_session_id', $id)
+            ->assertJsonPath('data.status', 'queued')
+            ->assertJsonPath('data.retry_count', 1);
+        $this->assertDatabaseHas('analysis_sessions', ['id' => $id, 'status' => 'queued', 'retry_count' => 1, 'last_error_code' => null]);
+        Queue::assertPushed(AnalyzeDocumentJob::class, fn (AnalyzeDocumentJob $job): bool => $job->sessionId === $id);
+
+        AnalysisSession::findOrFail($id)->update(['status' => 'error', 'last_error_code' => 'AI_ANALYSIS_FAILED']);
+        $this->withToken($token)->postJson('/api/v1/analysis-sessions/'.$id.'/retry')
+            ->assertStatus(409)->assertJsonPath('error.code', 'AI_RETRY_EXHAUSTED');
+    }
+
+    public function test_cancel_is_owner_scoped_and_terminal_session_cannot_be_read(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $owner = User::factory()->create();
+        $other = User::factory()->create();
+        $ownerToken = $this->token($owner);
+        $created = $this->withToken($ownerToken)->post('/api/v1/analysis-sessions', $this->payload('confirmed'))
+            ->assertStatus(202);
+        $id = (string) $created->json('data.analysis_session_id');
+
+        $this->withToken($this->token($other))->deleteJson('/api/v1/analysis-sessions/'.$id)
+            ->assertStatus(404)->assertJsonPath('error.code', 'RESOURCE_NOT_FOUND');
+        $this->withToken($ownerToken)->deleteJson('/api/v1/analysis-sessions/'.$id)
+            ->assertStatus(202)->assertJsonPath('data.status', 'cancelled');
+        $this->assertDatabaseMissing('analysis_sessions', ['id' => $id]);
+        $this->withToken($ownerToken)->getJson('/api/v1/analysis-sessions/'.$id)
+            ->assertStatus(404)->assertJsonPath('error.code', 'RESOURCE_NOT_FOUND')
+            ->assertJsonMissingPath('data.result');
+    }
+
     public function test_confirmed_upload_returns_accepted_and_status_is_owner_scoped(): void
     {
         Queue::fake();
@@ -160,6 +204,30 @@ final class AnalysisSessionTest extends TestCase
             ->assertJsonPath('data.status', 'error')
             ->assertJsonPath('data.error_code', 'AI_ANALYSIS_FAILED')
             ->assertJsonMissingPath('data.result');
+    }
+
+    public function test_late_provider_result_is_discarded_after_cancel(): void
+    {
+        Storage::fake('local');
+        Queue::fake();
+        $user = User::factory()->create();
+        $created = $this->withToken($this->token($user))->post('/api/v1/analysis-sessions', $this->payload('confirmed'));
+        $id = (string) $created->json('data.analysis_session_id');
+        $session = AnalysisSession::query()->with('pages')->findOrFail($id);
+        foreach ($session->pages as $page) Storage::disk('local')->put($page->temporary_object_key, 'page');
+
+        $analyzer = Mockery::mock();
+        $analyzer->shouldReceive('analyze')->once()->andReturnUsing(function () use ($id): array {
+            AnalysisSession::findOrFail($id)->update(['status' => 'cancelled']);
+            return ['document_summary' => 'late result', 'candidates' => []];
+        });
+        $this->app->instance('App\\AI\\GeminiDocumentAnalyzer', $analyzer);
+
+        (new AnalyzeDocumentJob($id))->handle();
+
+        $this->assertDatabaseHas('analysis_sessions', ['id' => $id, 'status' => 'cancelled']);
+        $this->assertDatabaseCount('analysis_candidates', 0);
+        $this->assertNull(AnalysisSession::findOrFail($id)->result_json);
     }
 
     private function payload(string $privacy): array

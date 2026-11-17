@@ -48,4 +48,54 @@ describe('API error normalization', () => {
   it('includes safe validation details in the user-facing error', () => {
     expect(userFacingError(new ApiError(422, 'VALIDATION_ERROR', 'Validation failed.', { title: ['The title field is required.'] }))).toContain('The title field is required.');
   });
+
+  it('uses same-session retry and cancel endpoints', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { analysis_session_id: 'session-1', status: 'queued', retry_count: 1 } }),
+    } as Response);
+
+    await api.analysis.retry('token', 'session-1');
+    await api.analysis.cancel('token', 'session-1');
+
+    expect(fetchMock).toHaveBeenNthCalledWith(1, expect.anything(), expect.objectContaining({ method: 'POST' }));
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/analysis-sessions/session-1/retry');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/analysis-sessions/session-1');
+    expect(fetchMock.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ method: 'DELETE' }));
+    fetchMock.mockRestore();
+  });
+
+  it('uses recurring payment schedule endpoints', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { payment_schedules: [] } }),
+    } as Response);
+
+    await api.paymentSchedules.list('token');
+    await api.paymentRecords.create('token', {
+      record_title: 'Rent April',
+      category_code: 'housing',
+      billing_month: '2026-04',
+      payment_state: 'paid_by_user',
+      payment_schedule_id: 7,
+    });
+    await api.paymentSchedules.create('token', {
+      schedule_title: 'Rent',
+      category_code: 'housing',
+      payment_method: 'bank_transfer',
+      start_month: '2026-04',
+      end_month: '2027-03',
+    });
+    await api.paymentSchedules.update('token', 7, { end_month: '2027-04' });
+    await api.paymentSchedules.delete('token', 7);
+    await api.paymentRecords.list('token');
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/payment-schedules');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/payment-records');
+    expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({ method: 'POST' }));
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/payment-schedules/7');
+    expect(fetchMock.mock.calls[4]?.[1]).toEqual(expect.objectContaining({ method: 'DELETE' }));
+    expect(String(fetchMock.mock.calls[5]?.[0])).toContain('/payment-records?per_page=20');
+    fetchMock.mockRestore();
+  });
 });

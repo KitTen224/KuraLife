@@ -4,6 +4,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Card, PrimaryButton, SecondaryButton } from '../components/Ui';
 import { useDocumentFlow } from '../document/DocumentFlowContext';
 import { useDocumentScannerCapture } from '../document/useDocumentScannerCapture';
+import { DOCUMENT_AI_MODE } from '../document/aiMode';
 import { DOCUMENT_TYPES } from '../document/types';
 import type { RootStackParamList } from '../navigation/types';
 import { colors, styles } from '../theme';
@@ -26,7 +27,7 @@ export function DocumentPreparationScreen({ navigation }: Props) {
     const scannedPages = await scanner.scan(0);
     if (scannedPages.length === 0) return;
     scannedPages.forEach(addPage);
-    navigation.replace('DocumentReview');
+    navigation.replace(DOCUMENT_AI_MODE === 'mock' ? 'MockAiReview' : 'DocumentReview');
   };
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>

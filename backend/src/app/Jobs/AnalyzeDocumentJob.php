@@ -30,16 +30,27 @@ final class AnalyzeDocumentJob implements ShouldQueue
 
     public function handle(): void
     {
-        $session = AnalysisSession::query()->with('pages')->find($this->sessionId);
+        $session = AnalysisSession::query()->find($this->sessionId);
         if ($session === null) {
             return;
         }
-        if ($this->isTerminal($session) || $this->isExpired($session)) {
-            $this->markExpiredIfNeeded($session);
+
+        $started = DB::transaction(function () use ($session): bool {
+            $current = AnalysisSession::query()->lockForUpdate()->find($session->getKey());
+            if ($current === null || $this->isTerminal($current)) return false;
+            if ($this->isExpired($current)) {
+                $this->markExpiredIfNeeded($current);
+                return false;
+            }
+            $current->update(['status' => 'analyzing']);
+            return true;
+        });
+        if (!$started) {
             return;
         }
 
-        $session->update(['status' => 'analyzing']);
+        $session = $session->fresh('pages');
+        if ($session === null) return;
         try {
             $pages = $session->pages->sortBy('page_no')->map(fn ($page): AiDocumentPage => new AiDocumentPage(
                 pageNo: $page->page_no,
@@ -47,6 +58,12 @@ final class AnalyzeDocumentJob implements ShouldQueue
                 base64Data: base64_encode(Storage::disk('local')->get($page->temporary_object_key)),
                 sizeBytes: $page->byte_size,
             ))->values()->all();
+
+            $current = $session->fresh();
+            if ($current === null || $this->isTerminal($current) || $this->isExpired($current)) {
+                $this->markExpiredIfNeeded($current);
+                return;
+            }
 
             /** @var GeminiDocumentAnalyzer $analyzer */
             $analyzer = app(GeminiDocumentAnalyzer::class);

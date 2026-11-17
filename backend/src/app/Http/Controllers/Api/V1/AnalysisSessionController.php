@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Jobs\AnalyzeDocumentJob;
 use App\Models\AnalysisSession;
+use App\Services\AnalysisSessionCleanup;
 use App\Support\AnalysisSessionPresenter;
 use App\Support\ApiResponse;
 use Carbon\CarbonImmutable;
@@ -11,15 +12,19 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Validator as LaravelValidator;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Str;
+use Throwable;
 
 final class AnalysisSessionController
 {
     private const LANGUAGES = 'ja_simple,vi,my,ne,id,km';
+
+    public function __construct(private readonly AnalysisSessionCleanup $cleanup) {}
 
     public function store(Request $request): JsonResponse
     {
@@ -121,5 +126,97 @@ final class AnalysisSessionController
         }
 
         return ApiResponse::success($request, AnalysisSessionPresenter::present($session));
+    }
+
+    public function retry(Request $request, string $id): JsonResponse
+    {
+        $now = CarbonImmutable::now();
+        $outcome = DB::transaction(function () use ($request, $id, $now): array {
+            $session = AnalysisSession::query()
+                ->where('user_id', $request->user()->getKey())
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($session === null) return ['kind' => 'not_found'];
+            if ($session->status === 'cancelled' || $session->expires_at <= $now) {
+                if ($session->status !== 'cancelled') $session->update(['status' => 'expired']);
+                return ['kind' => 'expired'];
+            }
+            if ($session->status === 'queued' || $session->status === 'analyzing') return ['kind' => 'active'];
+            if ($session->status !== 'error') return ['kind' => 'not_retryable'];
+            if ($session->retry_count >= 1) return ['kind' => 'exhausted'];
+
+            $session->update([
+                'status' => 'queued',
+                'retry_count' => $session->retry_count + 1,
+                'last_error_code' => null,
+                'result_json' => null,
+            ]);
+
+            return ['kind' => 'accepted', 'session' => $session->fresh()];
+        });
+
+        if ($outcome['kind'] === 'not_found') return ApiResponse::error($request, 'RESOURCE_NOT_FOUND', 'The requested resource was not found.', 404);
+        if ($outcome['kind'] === 'expired') return ApiResponse::error($request, 'ANALYSIS_EXPIRED', 'The analysis session has expired.', 410);
+        if ($outcome['kind'] === 'active') return ApiResponse::error($request, 'ANALYSIS_ALREADY_RUNNING', 'An analysis session is already running.', 409);
+        if ($outcome['kind'] === 'exhausted') return ApiResponse::error($request, 'AI_RETRY_EXHAUSTED', 'The allowed AI retry has already been used.', 409);
+        if ($outcome['kind'] === 'not_retryable') return ApiResponse::error($request, 'ANALYSIS_NOT_RETRYABLE', 'This analysis session cannot be retried in its current state.', 409);
+
+        /** @var AnalysisSession $session */
+        $session = $outcome['session'];
+        AnalyzeDocumentJob::dispatch($session->getKey());
+
+        return ApiResponse::success($request, [
+            'analysis_session_id' => $session->getKey(),
+            'status' => 'queued',
+            'page_count' => $session->page_count,
+            'retry_count' => $session->retry_count,
+            'expires_at' => $session->expires_at->toISOString(),
+        ], 202);
+    }
+
+    public function destroy(Request $request, string $id): JsonResponse
+    {
+        $now = CarbonImmutable::now();
+        $outcome = DB::transaction(function () use ($request, $id, $now): array {
+            $session = AnalysisSession::query()
+                ->where('user_id', $request->user()->getKey())
+                ->whereKey($id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($session === null) return ['kind' => 'not_found'];
+            if ($session->status === 'cancelled') return ['kind' => 'cancelled', 'session' => $session];
+            if ($session->status === 'expired' || $session->expires_at <= $now) {
+                if ($session->status !== 'expired') $session->update(['status' => 'expired']);
+                return ['kind' => 'expired'];
+            }
+
+            $session->update([
+                'status' => 'cancelled',
+                'result_json' => null,
+                'last_error_code' => null,
+            ]);
+            return ['kind' => 'cancelled', 'session' => $session->fresh()];
+        });
+
+        if ($outcome['kind'] === 'not_found') return ApiResponse::error($request, 'RESOURCE_NOT_FOUND', 'The requested resource was not found.', 404);
+        if ($outcome['kind'] === 'expired') return ApiResponse::error($request, 'ANALYSIS_EXPIRED', 'The analysis session has expired.', 410);
+
+        /** @var AnalysisSession $session */
+        $session = $outcome['session'];
+        try {
+            $this->cleanup->purge($session->getKey());
+        } catch (Throwable) {
+            Log::warning('Analysis transient cleanup deferred.', [
+                'analysis_session_id' => $session->getKey(),
+                'error_code' => 'ANALYSIS_STORAGE_CLEANUP_FAILED',
+            ]);
+        }
+        return ApiResponse::success($request, [
+            'analysis_session_id' => $session->getKey(),
+            'status' => 'cancelled',
+        ], 202);
     }
 }

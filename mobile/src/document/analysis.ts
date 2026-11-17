@@ -5,7 +5,7 @@ import type { DocumentPage, DocumentTypeCode, ExplanationLanguage, MockAiCandida
 export const MAX_ANALYSIS_POLLS = 120;
 export const ANALYSIS_POLL_INTERVAL_MS = 1500;
 
-export type AnalysisDiagnosticPhase = 'form-data' | 'upload' | 'poll';
+export type AnalysisDiagnosticPhase = 'form-data' | 'upload' | 'poll' | 'mock';
 
 export type AnalysisDiagnostic = {
   phase: AnalysisDiagnosticPhase;

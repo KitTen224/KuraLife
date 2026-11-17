@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\TodoController;
 use App\Http\Controllers\Api\V1\PaymentRecordController;
+use App\Http\Controllers\Api\V1\PaymentScheduleController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\TaskPlanController;
 use App\Http\Controllers\Api\V1\AnalysisSessionController;
@@ -47,11 +48,19 @@ Route::prefix('v1')->middleware(RequestId::class)->group(function (): void {
 
         Route::post('/analysis-sessions', [AnalysisSessionController::class, 'store'])->name('api.v1.analysis-sessions.store');
         Route::get('/analysis-sessions/{id}', [AnalysisSessionController::class, 'show'])->name('api.v1.analysis-sessions.show');
+        Route::post('/analysis-sessions/{id}/retry', [AnalysisSessionController::class, 'retry'])->name('api.v1.analysis-sessions.retry');
+        Route::delete('/analysis-sessions/{id}', [AnalysisSessionController::class, 'destroy'])->name('api.v1.analysis-sessions.destroy');
 
         Route::get('/payment-records', [PaymentRecordController::class, 'index'])->name('api.v1.payment-records.index');
         Route::post('/payment-records', [PaymentRecordController::class, 'store'])->name('api.v1.payment-records.store');
         Route::get('/payment-records/{id}', [PaymentRecordController::class, 'show'])->whereNumber('id')->name('api.v1.payment-records.show');
         Route::patch('/payment-records/{id}', [PaymentRecordController::class, 'update'])->whereNumber('id')->name('api.v1.payment-records.update');
         Route::delete('/payment-records/{id}', [PaymentRecordController::class, 'destroy'])->whereNumber('id')->name('api.v1.payment-records.destroy');
+
+        Route::get('/payment-schedules', [PaymentScheduleController::class, 'index'])->name('api.v1.payment-schedules.index');
+        Route::post('/payment-schedules', [PaymentScheduleController::class, 'store'])->name('api.v1.payment-schedules.store');
+        Route::get('/payment-schedules/{id}', [PaymentScheduleController::class, 'show'])->whereNumber('id')->name('api.v1.payment-schedules.show');
+        Route::patch('/payment-schedules/{id}', [PaymentScheduleController::class, 'update'])->whereNumber('id')->name('api.v1.payment-schedules.update');
+        Route::delete('/payment-schedules/{id}', [PaymentScheduleController::class, 'destroy'])->whereNumber('id')->name('api.v1.payment-schedules.destroy');
     });
 });

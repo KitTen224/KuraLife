@@ -14,6 +14,8 @@ npx expo start
 
 For Expo Go on a physical Android phone, `.env.local` currently points to `http://10.108.1.127:8080/api/v1`. The phone and development PC must be on the same private Wi-Fi. If the PC's Wi-Fi address changes, update `.env.local` and `backend/.env` `APP_BIND_HOST` together. The Android Emulator alternative is `http://10.0.2.2:8080/api/v1`. The default request timeout is 30 seconds to accommodate the current Windows bind-mounted local server; it can be changed with non-secret `EXPO_PUBLIC_API_TIMEOUT_MS`. Access tokens are stored only in `expo-secure-store`; credentials and tokens are not stored in environment variables or logs.
 
+For UI and document-flow testing without Gemini quota, set `EXPO_PUBLIC_DOCUMENT_AI_MODE=mock` in the local mobile environment and reload Expo. Mock document mode opens the separate `MockAiReview` screen after capture, never uploads pages and never calls the AI backend. Bills plan/history actions still use the authenticated Laravel API in mock mode. Select `success`, `single_action`, `empty`, or `failure` with `EXPO_PUBLIC_DOCUMENT_AI_MOCK_SCENARIO`. Leave the variable unset or set it to `real` for the backend/Gemini document flow.
+
 Start the backend and Expo LAN mode:
 
 ```powershell
@@ -37,6 +39,7 @@ Open the QR code with Expo Go. Android Studio and `adb` are not required for thi
 - In-memory page review with preview, reorder, retake and delete.
 - Separate explanation-language selection and local Mock AI processing.
 - Mock AI result with explicit candidate selection/editing and ToDo save only after user confirmation.
+- Bills with backend-backed recurring plans, monthly checks and payment history.
 - Notification, real AI, external upload, image retention and account deletion remain deferred.
 
 Stage 5 privacy boundary: captured image URIs and mock results remain in app memory for the current session. No image is uploaded to Laravel or an external AI provider. The app does not perform OCR, blur/glare detection, PII detection, redaction or real consent processing.

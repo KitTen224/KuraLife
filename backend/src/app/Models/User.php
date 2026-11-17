@@ -53,4 +53,9 @@ class User extends Authenticatable
     {
         return $this->hasMany(PaymentRecord::class);
     }
+
+    public function paymentSchedules(): HasMany
+    {
+        return $this->hasMany(PaymentSchedule::class);
+    }
 }

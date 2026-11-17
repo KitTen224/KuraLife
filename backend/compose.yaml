@@ -1,31 +1,32 @@
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: docker/php/Dockerfile
+  working_dir: /var/www/html
+  environment:
+    APP_ENV: ${APP_ENV:-local}
+    APP_DEBUG: "false"
+    APP_URL: ${APP_URL:-http://localhost:8080}
+    DB_CONNECTION: ${DB_CONNECTION:-pgsql}
+    DB_HOST: ${DB_HOST:-db}
+    DB_PORT: ${DB_PORT:-5432}
+    DB_DATABASE: ${DB_DATABASE:-kuralife}
+    DB_USERNAME: ${DB_USERNAME:-kuralife}
+    DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in backend/.env}
+    LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
+    PHP_CLI_SERVER_WORKERS: ${PHP_CLI_SERVER_WORKERS:-4}
+  volumes:
+    - ./src:/var/www/html
+    - ./.env:/var/www/html/.env
+  depends_on:
+    db:
+      condition: service_healthy
+
 services:
   app:
-    build:
-      context: .
-      dockerfile: docker/php/Dockerfile
-    working_dir: /var/www/html
-    environment:
-      APP_ENV: ${APP_ENV:-local}
-      APP_DEBUG: "false"
-      APP_URL: ${APP_URL:-http://localhost:8080}
-      DB_CONNECTION: ${DB_CONNECTION:-pgsql}
-      DB_HOST: ${DB_HOST:-db}
-      DB_PORT: ${DB_PORT:-5432}
-      DB_DATABASE: ${DB_DATABASE:-kuralife}
-      DB_USERNAME: ${DB_USERNAME:-kuralife}
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set in backend/.env}
-      LOG_CHANNEL: ${LOG_CHANNEL:-stderr}
-      # Local Docker development runs the PHP CLI server against a Windows
-      # bind mount. Keep several requests from queueing behind one worker.
-      PHP_CLI_SERVER_WORKERS: ${PHP_CLI_SERVER_WORKERS:-4}
-    volumes:
-      - ./src:/var/www/html
-      - ./.env:/var/www/html/.env
+    <<: *app-common
     ports:
       - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8000"
-    depends_on:
-      db:
-        condition: service_healthy
     command: ["sh", "-lc", "exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"]
     healthcheck:
       test:
@@ -36,6 +37,20 @@ services:
       timeout: 15s
       retries: 12
       start_period: 15s
+
+  worker:
+    <<: *app-common
+    init: true
+    command: ["sh", "-lc", "exec php artisan queue:work database --sleep=1 --tries=1 --timeout=60 --max-time=3600 --no-interaction"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+  scheduler:
+    <<: *app-common
+    init: true
+    command: ["sh", "-lc", "exec php artisan schedule:work"]
+    restart: unless-stopped
+    stop_grace_period: 30s
 
   db:
     image: postgres:16-alpine

@@ -23,8 +23,9 @@ export async function runMockDocumentAnalysis(input: {
   explanationLanguage: ExplanationLanguage;
   documentTypeCode?: import('./types').DocumentTypeCode;
   mode?: MockAiMode;
+  delayMs?: number;
 }): Promise<MockAiResult> {
-  await wait(60);
+  await wait(Math.max(0, input.delayMs ?? 60));
   const mode = input.mode || 'success';
   if (mode === 'failure') throw new MockAiError();
 

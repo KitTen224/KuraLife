@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { AnalysisResult, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, Paginated, PaymentRecord, TaskPlan, Todo, UserSummary } from './contracts';
+import type { AnalysisResult, AnalysisRetryResponse, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, Paginated, PaymentRecord, PaymentSchedule, TaskPlan, Todo, UserSummary } from './contracts';
 
 const configuredBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 const defaultHost = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
@@ -117,9 +117,20 @@ export const api = {
       request<{ payment_records: PaymentRecord[] }>('/dashboard/payments?billing_month='+encodeURIComponent(billingMonth), {}, token),
   },
   paymentRecords: {
-    update: (token: string, id: number, body: { record_title?: string; due_at?: string | null; payment_state?: PaymentRecord['payment_state']; paid_at?: string | null }) =>
+    list: (token: string) => request<{ payment_records: PaymentRecord[] }>('/payment-records?per_page=20', {}, token),
+    create: (token: string, body: { record_title: string; category_code: string; billing_month: string; payment_state: PaymentRecord['payment_state']; paid_at?: string | null; payment_schedule_id?: number | null; todo_id?: number | null }) =>
+      request<{ payment_record: PaymentRecord }>('/payment-records', { method: 'POST', ...json(body) }, token),
+    update: (token: string, id: number, body: { record_title?: string; due_at?: string | null; payment_state?: PaymentRecord['payment_state']; paid_at?: string | null; payment_schedule_id?: number | null }) =>
       request<{ payment_record: PaymentRecord }>(`/payment-records/${id}`, { method: 'PATCH', ...json(body) }, token),
     delete: (token: string, id: number) => request<null>(`/payment-records/${id}`, { method: 'DELETE' }, token),
+  },
+  paymentSchedules: {
+    list: (token: string) => request<{ payment_schedules: PaymentSchedule[] }>('/payment-schedules', {}, token),
+    create: (token: string, body: { schedule_title: string; category_code: string; payment_method: PaymentSchedule['payment_method']; start_month: string; end_month: string }) =>
+      request<{ payment_schedule: PaymentSchedule }>('/payment-schedules', { method: 'POST', ...json(body) }, token),
+    update: (token: string, id: number, body: Partial<Pick<PaymentSchedule, 'schedule_title' | 'category_code' | 'payment_method' | 'start_month' | 'end_month'>>) =>
+      request<{ payment_schedule: PaymentSchedule }>(`/payment-schedules/${id}`, { method: 'PATCH', ...json(body) }, token),
+    delete: (token: string, id: number) => request<null>(`/payment-schedules/${id}`, { method: 'DELETE' }, token),
   },
   todos: {
     list: (token: string, view: 'all' | 'overdue' | 'due_soon' | 'completed' = 'all', sort: 'due_at_asc' | 'importance_desc' | 'created_at_desc' = 'due_at_asc') =>
@@ -163,8 +174,12 @@ export const api = {
   analysis: {
     create: (token: string, body: FormData) =>
       request<AnalysisUploadResponse>('/analysis-sessions', { method: 'POST', body }, token),
+    retry: (token: string, id: number | string) =>
+      request<AnalysisRetryResponse>(`/analysis-sessions/${encodeURIComponent(String(id))}/retry`, { method: 'POST' }, token),
     get: (token: string, id: number | string) =>
       request<AnalysisSessionResponse>(`/analysis-sessions/${encodeURIComponent(String(id))}`, {}, token),
+    cancel: (token: string, id: number | string) =>
+      request<{ analysis_session_id: number | string; status: 'cancelled' }>(`/analysis-sessions/${encodeURIComponent(String(id))}`, { method: 'DELETE' }, token),
   },
 };
 

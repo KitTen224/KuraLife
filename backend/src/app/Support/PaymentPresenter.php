@@ -11,6 +11,7 @@ final class PaymentPresenter
         return [
             'payment_record_id' => $payment->getKey(),
             'todo_id' => $payment->todo_id,
+            'payment_schedule_id' => $payment->payment_schedule_id,
             'record_title' => $payment->record_title,
             'category_code' => $payment->category_code,
             'billing_month' => $payment->billing_month?->format('Y-m'),

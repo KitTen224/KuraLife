@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 1.6
+version: 1.8
 date: 2026/11/12
 date: 2026/10/30
 author: TRUONG THI KIM THUONG
@@ -17,7 +17,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 1.6 |
+| バージョン | 1.8 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -48,7 +48,7 @@ status: Draft - implementation reference
 │                         │
 │ PRIMARY ACTION          │
 ├─────────────────────────┤
-│ Home  ToDo  Profile     │  Main navigation
+│ Home  ToDo  Bills  Profile │  Main navigation
 └─────────────────────────┘
 ```
 
@@ -59,7 +59,7 @@ status: Draft - implementation reference
 - Loading、Empty、Error、Permission、SuccessはLabelまたはMessageで表示する。
 - 不明な期限、金額、分類は推測せず`未確認`、`未判定`または`分類不明`と表示する。
 - Modalを閉じた後は、開く前のScreenへ戻る。
-- Main navigationは`Home / ToDo / Profile`とする。
+- Main navigationは`Home / ToDo / Bills / Profile`とする。
 
 ## 3. Screen / Modal一覧
 
@@ -74,6 +74,7 @@ status: Draft - implementation reference
 | UL-006 | `SCR-AI-001` | AI解析結果確認 | P0 |
 | UL-007 | `MOD-TODO-001` | ToDo確認・詳細 | P0 |
 | UL-008 | `SCR-TODO-001` | ToDo一覧 | P1 |
+| UL-008A | `SCR-PAY-001` | Bills・定期支払管理 | P1 |
 | UL-009 | `SCR-PROFILE-001` | プロフィール | P1 |
 | UL-010 | `MOD-AI-001` | 全文翻訳 | P1 |
 | UL-011 | `MOD-AUTH-001` | アカウント削除確認 | P1 |
@@ -152,6 +153,24 @@ status: Draft - implementation reference
 **処理内容:** Overdue → Due soon → その他の未完了の順に表示。ToDoは最大5件。Paymentは同月・同種類でも統合せず、件数が多い場合はExpand/Collapse。対象月不明のRecordは専用区分に置く。編集・削除は`payment_record_id`で一件だけ指定し、`todo_id=null`も操作できる。Payment編集はToDo期限・通知を変更しない。削除後は一覧を再取得する。画像は保存済みの`invoice_image_id`で開く時だけ`API-IMG-002`を呼び、期限切れ時は再要求する。URLを永続保存しない。
 
 **State:** Loading、Empty、Overdue、Due soon、Completed、Payment multiple/unknown month、Record edit validation/save、Delete confirm/cancel/error、Image loading/expired/error。
+
+### 4.3A 画面レイアウト（画面名：Bills・定期支払管理、画面ID：SCR-PAY-001）
+**内容:** 定期支払ScheduleをCategoryごとに管理し、対象月のUser確認状況を月Boardで表示する。BillsはPayment providerの入金確認ではなく、Userが自分で記録する管理画面とする。
+#### 項目説明
+| 項目ID | 部品 | 内容 | 入力 |
+|---|---|---|:---:|
+| `paymentHistorySection` | List | Bills画面上部のPayment history。ScheduleとToDoに紐付く同じOccurrenceを表示 | — |
+| `paymentScheduleSummary` | Summary | 管理中Schedule数、対象月、未確認数 | — |
+| `paymentCategorySection` | Section | Housing、Utility、Insurance、School、OtherなどCategory単位の折りたたみ | — |
+| `paymentMonthBoard` | Month board | Scheduleの開始月から終了予定月までを横方向の月セルで表示 | — |
+| `paymentMonthCheck` | Check cell | 同じ`payment_record`の未確認 / User記録済みを切り替え、記録済み時は`paid_at`相当の日時を表示 | ○ |
+| `paymentMethodLabel` | Label | Convenience store、Bank transfer、Automatic card payment、Other | — |
+| `paymentScheduleForm` | Form | 表示名、Category、Payment method、管理開始月、終了予定月 | ○ |
+| `paymentScheduleDelete` | Icon/Button | ScheduleをConfirm後に削除。過去のPayment recordは削除しない | — |
+
+**処理内容:** Scheduleの作成・編集・削除はOwnerのScheduleだけを対象にする。月の入力は`YYYY-MM`で受け、Backendは月初日として保存する。終了月は開始月以降とする。Bills Checkと支払いToDo完了は同じ`payment_record`を更新し、関連ToDoがあれば完了状態も同期する。月Checkの日時はUserの記録時刻であり、銀行・コンビニ・カード会社の確認証拠ではない。
+**State:** Loading、Empty、Schedule form validation、Category section、Month check save、Save error、Delete confirm/cancel/error、Offline retry。
+**OUT OF SCOPE:** 支払票の折り目や店舗印を含むInvoice imageの撮影・保存・検証は現Batchでは提供しない。
 
 ### 4.4A 画面レイアウト（画面名：撮影前プライバシー準備、画面ID：SCR-DOC-000）
 
@@ -466,3 +485,5 @@ status: Draft - implementation reference
 | 1.4 | 2026/11/12 | Product Owner承認のTask Plan Goal/Subtask UI、円形選択、編集範囲、期限制約、進捗表示とatomic保存APIを反映。 |
 | 1.5 | 2026/11/12 | Candidateを個別選択するUIを廃止し、GoalとSubtaskを包むTask Plan comboを外側の一つの選択対象として定義。Goalは固定、Subtaskはcombo選択後に編集可能。 |
 | 1.6 | 2026/11/12 | Combo内Subtaskの追加・削除・上下移動、User追加Subtaskのnullable source page、AI提案の有用性優先を反映。 |
+| 1.7 | 2026/11/17 | Product Owner決定によりMain navigationへBillsを追加し、定期支払Schedule、Category別月Board、User記録時刻、Invoice image延期の画面契約を追加。 |
+| 1.8 | 2026/11/17 | Bills上部のPayment history、Scheduleと同一Occurrenceの表示、Bills Checkと支払いToDo完了の同期を追加。 |

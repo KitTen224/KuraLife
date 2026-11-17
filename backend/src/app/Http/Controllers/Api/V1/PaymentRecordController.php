@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\PaymentRecord;
 use App\Models\Todo;
+use App\Services\PaymentCompletionService;
 use App\Support\ApiResponse;
 use App\Support\PaymentPresenter;
 use Carbon\CarbonImmutable;
@@ -57,7 +58,7 @@ final class PaymentRecordController
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, PaymentCompletionService $paymentCompletion): JsonResponse
     {
         $data = $this->normalizeMonth($request->all());
         $validator = Validator::make($data, $this->rules(false));
@@ -74,8 +75,21 @@ final class PaymentRecordController
         if (($notFound = $this->linkedTodoError($request, $data['todo_id'] ?? null)) !== null) {
             return $notFound;
         }
+        if (($scheduleError = $this->linkedScheduleError($request, $data['payment_schedule_id'] ?? null, $data['category_code'] ?? null)) !== null) {
+            return $scheduleError;
+        }
+        if (($duplicateError = $this->duplicateScheduleOccurrenceError($request, $data['payment_schedule_id'] ?? null, $data['billing_month'] ?? null)) !== null) {
+            return $duplicateError;
+        }
 
-        $payment = DB::transaction(fn (): PaymentRecord => $request->user()->paymentRecords()->create($data));
+        $payment = DB::transaction(function () use ($request, $data, $paymentCompletion): PaymentRecord {
+            $payment = $request->user()->paymentRecords()->create($data);
+            if ($payment->payment_state === 'paid_by_user') {
+                $paymentCompletion->markPaymentPaid($payment, (int) $request->user()->getKey());
+            }
+
+            return $payment->fresh();
+        });
 
         return ApiResponse::success($request, ['payment_record' => PaymentPresenter::summary($payment)], 201);
     }
@@ -90,7 +104,7 @@ final class PaymentRecordController
         return ApiResponse::success($request, ['payment_record' => PaymentPresenter::summary($payment)]);
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, int $id, PaymentCompletionService $paymentCompletion): JsonResponse
     {
         $payment = $this->ownedPayment($request, $id);
         if ($payment === null) {
@@ -106,7 +120,7 @@ final class PaymentRecordController
         $validated = $validator->validated();
         $merged = array_merge($payment->only([
             'record_title', 'category_code', 'billing_month', 'issued_at', 'due_at',
-            'paid_at', 'payment_state', 'amount_minor', 'currency_code', 'todo_id',
+            'paid_at', 'payment_state', 'amount_minor', 'currency_code', 'todo_id', 'payment_schedule_id',
         ]), $validated);
         $merged['billing_month'] = $merged['billing_month'] instanceof \DateTimeInterface
             ? $merged['billing_month']->format('Y-m-d')
@@ -119,9 +133,19 @@ final class PaymentRecordController
         if (($notFound = $this->linkedTodoError($request, $merged['todo_id'] ?? null)) !== null) {
             return $notFound;
         }
+        if (($scheduleError = $this->linkedScheduleError($request, $merged['payment_schedule_id'] ?? null, $merged['category_code'] ?? null)) !== null) {
+            return $scheduleError;
+        }
+        if (($duplicateError = $this->duplicateScheduleOccurrenceError($request, $merged['payment_schedule_id'] ?? null, $merged['billing_month'] ?? null, $payment->getKey())) !== null) {
+            return $duplicateError;
+        }
 
-        DB::transaction(function () use ($payment, $validated): void {
+        DB::transaction(function () use ($payment, $validated, $paymentCompletion, $request): void {
             $payment->update($validated);
+            $payment->refresh();
+            if ($payment->payment_state === 'paid_by_user') {
+                $paymentCompletion->markPaymentPaid($payment, (int) $request->user()->getKey());
+            }
         });
 
         return ApiResponse::success($request, ['payment_record' => PaymentPresenter::summary($payment->fresh())]);
@@ -145,6 +169,7 @@ final class PaymentRecordController
 
         return [
             'todo_id' => ['sometimes', 'nullable', 'integer'],
+            'payment_schedule_id' => ['sometimes', 'nullable', 'integer'],
             'record_title' => [$required, 'string', 'max:200'],
             'category_code' => [$required, 'string', 'exists:categories,code'],
             'billing_month' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
@@ -201,6 +226,46 @@ final class PaymentRecordController
 
         $exists = $request->user()->todos()->whereKey($todoId)->exists();
         return $exists ? null : $this->notFound($request);
+    }
+
+    private function linkedScheduleError(Request $request, mixed $scheduleId, ?string $categoryCode): ?JsonResponse
+    {
+        if ($scheduleId === null) {
+            return null;
+        }
+
+        $schedule = $request->user()->paymentSchedules()->whereKey($scheduleId)->first();
+        if ($schedule === null) {
+            return $this->notFound($request);
+        }
+        if ($categoryCode !== null && $schedule->category_code !== $categoryCode) {
+            return $this->businessError($request, [
+                'category_code' => ['category_code must match the linked payment schedule.'],
+            ]);
+        }
+
+        return null;
+    }
+
+    private function duplicateScheduleOccurrenceError(Request $request, mixed $scheduleId, mixed $billingMonth, ?int $exceptId = null): ?JsonResponse
+    {
+        if ($scheduleId === null || $billingMonth === null) {
+            return null;
+        }
+
+        $query = $request->user()->paymentRecords()
+            ->where('payment_schedule_id', $scheduleId)
+            ->whereDate('billing_month', $billingMonth);
+        if ($exceptId !== null) {
+            $query->where('payment_records.id', '!=', $exceptId);
+        }
+        if (!$query->exists()) {
+            return null;
+        }
+
+        return $this->businessError($request, [
+            'billing_month' => ['Only one payment occurrence is allowed per schedule and month.'],
+        ]);
     }
 
     private function date(mixed $value): ?CarbonImmutable
