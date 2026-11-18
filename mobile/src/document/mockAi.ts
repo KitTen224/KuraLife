@@ -75,6 +75,8 @@ export async function runMockDocumentAnalysis(input: {
             due_at_locked: true,
             amount_minor: null,
             currency_code: null,
+            billing_month: null,
+            payment_detected: false,
             source_page_no: 1,
           },
           ...(singleAction ? [] : [
@@ -92,6 +94,8 @@ export async function runMockDocumentAnalysis(input: {
             due_at_locked: false,
             amount_minor: null,
             currency_code: null,
+            billing_month: null,
+            payment_detected: false,
             source_page_no: Math.min(2, input.pageCount),
           },
           {
@@ -108,6 +112,8 @@ export async function runMockDocumentAnalysis(input: {
             due_at_locked: false,
             amount_minor: null,
             currency_code: null,
+            billing_month: null,
+            payment_detected: false,
             source_page_no: Math.min(2, input.pageCount),
           },
           ]),

@@ -117,6 +117,7 @@ final class AnalyzeDocumentJob implements ShouldQueue
                         'amount_minor' => $candidate['amount_minor'] ?? null,
                         'currency_code' => $candidate['currency_code'] ?? null,
                         'billing_month' => $candidate['billing_month'] ?? null,
+                        'payment_detected' => $candidate['payment_detected'] ?? false,
                         'source_page_no' => $candidate['source_page_no'] ?? $candidate['source_page_nos'][0] ?? null,
                         'evidence' => $candidate['evidence'] ?? null,
                         'explanation' => $candidate['explanation'] ?? null,

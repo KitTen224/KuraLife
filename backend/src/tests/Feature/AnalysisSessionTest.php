@@ -141,7 +141,7 @@ final class AnalysisSessionTest extends TestCase
             'category' => 'administrative',
             'importance' => 'medium',
             'task_plan' => null,
-            'candidates' => [['candidate_key' => 'c1', 'role' => 'standalone', 'parent_candidate_key' => null, 'sort_order' => 0, 'title' => 'Pay', 'action' => 'Pay the amount', 'important_note' => null, 'category' => 'administrative', 'importance' => 'medium', 'due_date' => '2026-12-01', 'amount_minor' => null, 'currency_code' => null, 'billing_month' => null, 'source_page_nos' => [2], 'evidence' => 'Page two', 'explanation' => 'Pay the amount.', 'confidence' => 0.9]],
+            'candidates' => [['candidate_key' => 'c1', 'role' => 'standalone', 'parent_candidate_key' => null, 'sort_order' => 0, 'title' => 'Pay', 'action' => 'Pay the amount', 'important_note' => null, 'category' => 'administrative', 'importance' => 'medium', 'due_date' => '2026-12-01', 'amount_minor' => null, 'currency_code' => null, 'billing_month' => null, 'payment_detected' => false, 'source_page_nos' => [2], 'evidence' => 'Page two', 'explanation' => 'Pay the amount.', 'confidence' => 0.9]],
             'next_steps' => [],
             'cautions' => [],
             'warnings' => [],

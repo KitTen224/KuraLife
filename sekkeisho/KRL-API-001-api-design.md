@@ -2,8 +2,8 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.16
-date: 2026/11/06
+version: 0.18
+date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.16 |
+| バージョン | 0.18 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -190,6 +190,7 @@ Responseの各行は`payment_record_id`、`todo_id`（`null`可）、`record_tit
 #### API-PAY-001 / 002 - Payment record個別操作
 
 - `PATCH /api/v1/payment-records/{id}`：OwnerのRecord IDだけを対象に、`record_title`、`category_code`、`billing_month`、`issued_at`、`due_at`、`paid_at`、`payment_state`、`amount_minor`、`payment_schedule_id`を部分更新する。`todo_id = null`でも許可する。`record_title`は空でない文字列、`category_code`は`KRL-DATA-001` §4.0の7 code、`payment_state`は`unpaid/paid_by_user/unconfirmed`とし、この3項目に`null`を許さない。Amountは`null`または0以上、`billing_month`は`YYYY-MM`または`null`、その他の日付は有効な`YYYY-MM-DD`または`null`。月はDBに月初日で保存する。`payment_schedule_id`を指定した場合は同じOwnerのScheduleとCategoryを検証し、同一Schedule・月のOccurrenceを二重作成しない。Responseは更新した一件の`payment_record_id`とFieldsを返す。
+- Billsの未Link提案からのSchedule作成は二段階で行う。Userが既存Formを明示的にSaveした後、Mobileは`API-PAY-004`を成功させてから同じOwnerの元Payment recordへ`API-PAY-001`で`payment_schedule_id`を設定する。後段のLinkが失敗しても先に作成したScheduleは削除せず、自動Retryもしない。MobileはRefresh可能なActionable Errorを表示し、Owner/category/monthの既存Validationを各APIに委ねる。
 - `paid_by_user`への更新はUserの記録であり、`paid_at`が省略された場合は更新日を保存する。Payment recordにOwnerのToDoが紐付いている場合、同じTransactionでToDoを`completed`にする。逆に`API-TODO-005`で支払いToDoを完了した場合も、紐付く未完了Payment recordを`paid_by_user`へ更新する。これは銀行・Combini・支払先の確認ではない。
 - `unpaid/unconfirmed`に変更するRequestは`paid_at=null`を明示し、Backendは状態と支払日の矛盾を`422 VALIDATION_ERROR`で拒否する。`paid_by_user`の`paid_at`はUserが実際の日付を記録した場合だけ保存し、不明なら`null`を許す。
 - `DELETE /api/v1/payment-records/{id}`：OwnerがDashboardの一件削除をConfirmした後、そのRecordだけをHard Deleteし`204 No Content`を返す。関連Imageの`payment_record_id`は`NULL`にし、ToDoとそのImageは残す。他の同月・同種類Recordを削除しない。異なるOwnerまたは存在しないIDは`404 RESOURCE_NOT_FOUND`とし、他人のRecordの存在を示さない。
@@ -214,10 +215,12 @@ Responseの各行は`payment_record_id`、`todo_id`（`null`可）、`record_tit
 | `title`, `action` | Userが確認・編集した内容。 |
 | `category`, `importance` | Categoryは`KRL-DATA-001` §4.0の7 code。Importanceは`high/medium/low/unknown`。不明なCategoryは`unknown`。 |
 | `due_at`, `amount` | 不明の場合は`null`。推測値を入れない。 |
-| `payment` | `billing_month`、`issued_at`、`payment_state`。 |
+| `payment` | `payment_detected`、`amount_minor`、`currency_code`、`billing_month`。`payment_detected=true`の時だけ、ToDoと同じTransactionで`payment_state=unpaid`、`paid_at=null`、`issued_at=null`、`payment_schedule_id=null`の一件を作成する。 |
 | `invoice_image_requested` | UserがInvoice image保存を選択した場合だけ`true`。 |
 
-Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Session/CandidateのOwner、Terminal状態、`expires_at`を同じDB Transactionで排他確認し、Purgeが先に確定したCandidateは保存しない。先にCommitされたToDoだけをDurableとして保持する。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。Durable save transactionのcommit成功後にだけ、analysis sessionのTransient image/result/candidateを即時purgeし、状態を`saved-and-purged`として扱う。Save failureまたは結果不明時はTransientを保持し、Retryまたは固定5分TTL fallbackに委ねる。
+Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存しない。Session/CandidateのOwner、Terminal状態、`expires_at`を同じDB Transactionで排他確認し、Purgeが先に確定したCandidateは保存しない。先にCommitされたToDoだけをDurableとして保持する。`payment_detected=false`のCandidateはPayment recordを作成しない。Payment情報がある場合は作成した`payment_record_id`をResponseに含める。ToDo保存成功とInvoice image保存失敗は別状態として扱う。Durable save transactionのcommit成功後にだけ、analysis sessionのTransient image/result/candidateを即時purgeし、状態を`saved-and-purged`として扱う。Save failureまたは結果不明時はTransientを保持し、Retryまたは固定5分TTL fallbackに委ねる。
+
+`API-TASK-PLAN-001`のGoal/Subtask保存も同じ規則で、`payment_detected=true`の各保存Candidateに一件ずつPayment recordを同一Transactionで作成する。Task Planの既存Idempotency-Key再送は既存Planを返し、Payment recordを追加作成しない。Recurring Scheduleは作成せず、`payment_schedule_id`はNULLとする。
 
 #### API-TODO-002 - 006
 
@@ -480,3 +483,5 @@ changing the MVP boundary:
 | 0.14 | 2026/11/13 | Stage 6 Batch 0: local/device testing時のquota enforcement延期（production gateは維持）、同一Sessionのinline Retry、即時cleanupと5分TTL fallbackを同期。 |
 | 0.15 | 2026/11/17 | Product Owner決定によりBillsの定期支払Schedule API（API-PAY-003～006）、Owner isolation、月初日Normalize、Invoice image延期を追加。 |
 | 0.16 | 2026/11/17 | Payment recordにSchedule linkを追加し、ScheduleのOccurrence、Bills Check、Payment history、支払いToDo完了を同じRecordで同期。 |
+| 0.17 | 2026/11/18 | Stage 6 P2D-A: AI Candidateの`payment_detected`、Payment factsの保存、standalone/Task Planのatomic Payment record作成とIdempotency規則を追加。 |
+| 0.18 | 2026/11/18 | Stage 6 P2D-B: Billsの未Link Payment提案から、明示的Save後にSchedule作成→元Record Linkを行う二段階処理と非破壊Link失敗を追加。 |

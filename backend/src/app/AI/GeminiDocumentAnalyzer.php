@@ -22,7 +22,7 @@ final class GeminiDocumentAnalyzer implements AiDocumentAnalyzer
     private const CANDIDATE_FIELDS = [
         'candidate_key', 'role', 'parent_candidate_key', 'sort_order', 'title', 'action',
         'important_note', 'category', 'importance', 'due_date', 'amount_minor', 'currency_code',
-        'billing_month', 'source_page_nos', 'evidence', 'explanation', 'confidence',
+        'billing_month', 'payment_detected', 'source_page_nos', 'evidence', 'explanation', 'confidence',
     ];
 
     public function analyze(AnalysisRequest $request): AiAnalysisResult
@@ -307,6 +307,9 @@ final class GeminiDocumentAnalyzer implements AiDocumentAnalyzer
             && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $candidate['billing_month'])) {
             throw new AiDocumentAnalyzerException('AI_INVALID_JSON');
         }
+        if (! is_bool($candidate['payment_detected'])) {
+            throw new AiDocumentAnalyzerException('AI_INVALID_JSON');
+        }
 
         if (! is_array($candidate['source_page_nos'])
             || ! array_is_list($candidate['source_page_nos'])
@@ -407,7 +410,7 @@ final class GeminiDocumentAnalyzer implements AiDocumentAnalyzer
             . ($request->currentDate ?? date('Y-m-d'))
             . '. Prompt version: '
             . config('services.gemini.prompt_version', 'kuralife-doc-v3')
-            . '. Extract only supported facts. Use null or unknown instead of guessing. Return the v2 JSON schema exactly.';
+            . '. Extract only supported facts. Use null or unknown instead of guessing. Set payment_detected=true only when the document itself clearly contains a payment obligation; otherwise set it to false. Return the v2 JSON schema exactly.';
     }
 
     private function translationPrompt(TranslationRequest $request): string
@@ -476,6 +479,7 @@ final class GeminiDocumentAnalyzer implements AiDocumentAnalyzer
             'amount_minor' => ['type' => 'INTEGER', 'nullable' => true],
             'currency_code' => ['type' => 'STRING', 'nullable' => true],
             'billing_month' => ['type' => 'STRING', 'nullable' => true],
+            'payment_detected' => ['type' => 'BOOLEAN'],
             'source_page_nos' => ['type' => 'ARRAY', 'items' => ['type' => 'INTEGER']],
             'evidence' => ['type' => 'STRING'],
             'explanation' => ['type' => 'STRING'],

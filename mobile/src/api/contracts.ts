@@ -137,6 +137,8 @@ export type AnalysisCandidate = {
   due_at_locked?: boolean;
   amount_minor?: number | null;
   currency_code?: string | null;
+  billing_month?: string | null;
+  payment_detected?: boolean;
   source_page_no?: number | null;
   source_page_nos?: number[] | null;
 };

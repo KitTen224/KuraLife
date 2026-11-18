@@ -48,6 +48,8 @@ function candidateToReview(candidate: AnalysisCandidate, index: number): MockAiC
     due_at_locked: candidate.due_at_locked ?? candidate.role === 'goal',
     amount_minor: candidate.amount_minor ?? null,
     currency_code: candidate.currency_code ?? null,
+    billing_month: candidate.billing_month ?? null,
+    payment_detected: candidate.payment_detected ?? false,
     source_page_no: sourcePage(candidate),
   };
 }

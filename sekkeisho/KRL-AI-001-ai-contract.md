@@ -2,8 +2,8 @@
 document_id: KRL-AI-001
 document_name: AI連携設計書（Gemini API Contract）
 project_name: KuraLife
-version: 1.1
-date: 2026/11/06
+version: 1.2
+date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | AI連携設計書（Gemini API Contract） |
 | 文書コード | KRL-AI-001 |
-| バージョン | 1.0 |
+| バージョン | 1.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -245,6 +245,7 @@ document does not contain a clear user action. Return the JSON schema exactly.
       "amount_minor": "integer|null",
       "currency_code": "JPY|null",
       "billing_month": "YYYY-MM|null",
+      "payment_detected": true,
       "source_page_nos": [1],
       "evidence": "short visible phrase or empty string",
       "explanation": "string",
@@ -267,6 +268,7 @@ document does not contain a clear user action. Return the JSON schema exactly.
 | Reiwa normalization | 原文根拠に完全な`令和N年M月D日`がある場合だけ、全角数字を半角へ正規化し、`元年=1`、西暦年=`2018+N`として暦日を検証する。`N>=1`かつ変換後の日付が`2019-05-01`以降でなければ採用しない。ProviderのISO値と原文根拠の変換値が一致しない場合、または年/月/日・期限としての意味が欠ける場合は`null`とWarningにする。略記・別元号はこのRuleで補完しない。根拠が読めない場合も`null`とする。元号開始日は[内閣府の元号資料](https://www.cao.go.jp/others/soumu/gengou/index.html)に従う。 |
 | Date field mapping | Validation後、Providerの`candidates[].due_date`をInternal Result、`API-DOC-002`、`analysis_candidates`およびToDo保存Requestの`due_at`へ1対1で写す。時刻や端末Timezoneを付加しない。不明な日付を補完しない。 |
 | Amount | Store integer minor units. For JPY, `amount_minor` equals the printed yen amount. |
+| Payment detection | `payment_detected` is required and boolean. Only `true` means selected Candidate save may create one Payment record; `false` never creates one. Missing or non-boolean values reject the provider result. |
 | Evidence | Keep only short transient evidence for Review; never write it to application logs. |
 | Confidence | Display as a review hint, never use it to auto-save or auto-reject a candidate. |
 | Missing action | If no clear action exists, return an empty candidate list plus a warning. |
@@ -402,3 +404,4 @@ GeminiDocumentAnalyzer implements AiDocumentAnalyzer
 | 0.9 | 2026/11/12 | Product Owner承認のTask Plan（Goal + Subtask）をAI outputへ追加。Document importance、task importance、important note、source deadline lock、atomic `POST /task-plans`保存を反映。 |
 | 1.0 | 2026/11/12 | User reviewに基づき、Groundedな有用Taskだけを生成するPrompt、自然な言語表現、`ja_simple`のN3程度、説明末尾の次の行動/注意、standaloneまたはGoal + Subtaskの可変Task形、`sort_order`、`next_steps`、`cautions`を追加。 |
 | 1.1 | 2026/11/13 | Stage 6 Batch 0: `gemini-3.5-flash-lite`、local/device testing時のquota enforcement延期とproduction gate、inline Retry AI、即時Transient cleanupおよび5分TTL fallbackを反映。 |
+| 1.2 | 2026/11/18 | Stage 6 P2D-A: Candidateごとの必須boolean `payment_detected`、Payment factsのTransient保持、選択保存時のPayment record連携を追加。falseはPaymentを作成せず、Recurring推測は行わない。 |

@@ -41,6 +41,7 @@ final class AnalysisSessionPresenter
                     'amount_minor' => $candidate->amount_minor,
                     'currency_code' => $candidate->currency_code,
                     'billing_month' => $candidate->billing_month,
+                    'payment_detected' => $candidate->payment_detected,
                     'source_page_no' => $candidate->source_page_no,
                     'evidence' => $candidate->evidence,
                     'explanation' => $candidate->explanation,

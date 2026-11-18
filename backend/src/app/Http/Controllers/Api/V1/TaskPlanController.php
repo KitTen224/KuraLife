@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\TaskPlan;
 use App\Models\Todo;
+use App\Services\AiPaymentRecordService;
 use App\Support\ApiResponse;
 use App\Support\TaskPlanPresenter;
 use Carbon\CarbonImmutable;
@@ -16,7 +17,7 @@ final class TaskPlanController
 {
     private const DOCUMENT_TYPES = ['official_notice', 'payment_notice', 'residence_document', 'school_document', 'other', 'unknown'];
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, AiPaymentRecordService $aiPaymentRecords): JsonResponse
     {
         $idempotencyKey = trim((string) $request->header('Idempotency-Key'));
         if ($idempotencyKey === '' || strlen($idempotencyKey) > 128) {
@@ -43,6 +44,10 @@ final class TaskPlanController
             'goal.importance_code' => ['required', 'string', 'exists:importance_levels,code'],
             'goal.due_at' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'goal.source_page_no' => ['required', 'integer', 'min:1', 'max:10'],
+            'goal.amount_minor' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'goal.currency_code' => ['sometimes', 'nullable', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'goal.billing_month' => ['sometimes', 'nullable', 'date_format:Y-m'],
+            'goal.payment_detected' => ['sometimes', 'boolean'],
             'subtasks' => ['present', 'array', 'max:20'],
             'subtasks.*.candidate_key' => ['required', 'string', 'max:100'],
             'subtasks.*.title' => ['required', 'string', 'max:200'],
@@ -52,6 +57,10 @@ final class TaskPlanController
             'subtasks.*.importance_code' => ['required', 'string', 'exists:importance_levels,code'],
             'subtasks.*.due_at' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'subtasks.*.source_page_no' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:10'],
+            'subtasks.*.amount_minor' => ['sometimes', 'nullable', 'integer', 'min:0'],
+            'subtasks.*.currency_code' => ['sometimes', 'nullable', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'subtasks.*.billing_month' => ['sometimes', 'nullable', 'date_format:Y-m'],
+            'subtasks.*.payment_detected' => ['sometimes', 'boolean'],
         ]);
 
         if ($validator->fails()) {
@@ -64,7 +73,7 @@ final class TaskPlanController
             return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $businessErrors);
         }
 
-        $plan = DB::transaction(function () use ($request, $data, $idempotencyKey): TaskPlan {
+        $plan = DB::transaction(function () use ($request, $data, $idempotencyKey, $aiPaymentRecords): TaskPlan {
             $plan = $request->user()->taskPlans()->create([
                 'title' => $data['title'],
                 'document_type_code' => $data['document_type_code'],
@@ -76,8 +85,10 @@ final class TaskPlanController
             ]);
 
             $goal = $this->createTodo($plan, $data['goal'], 'goal', 0);
+            $aiPaymentRecords->createForTodo($goal, $data['goal']);
             foreach ($data['subtasks'] as $index => $subtask) {
-                $this->createTodo($plan, $subtask, 'subtask', $index + 1, $goal->getKey());
+                $todo = $this->createTodo($plan, $subtask, 'subtask', $index + 1, $goal->getKey());
+                $aiPaymentRecords->createForTodo($todo, $subtask);
             }
 
             return $plan->load('todos');
@@ -118,6 +129,8 @@ final class TaskPlanController
             'category_code' => $data['category_code'],
             'importance_code' => $data['importance_code'],
             'due_at' => $data['due_at'] ?? null,
+            'amount_minor' => $data['amount_minor'] ?? null,
+            'currency_code' => $data['currency_code'] ?? null,
             'status_code' => 'open',
             'created_from' => 'ai_document',
         ];
@@ -128,12 +141,14 @@ final class TaskPlanController
         $errors = [];
         $planDue = $data['due_at'] ?? null;
         $goalDue = $data['goal']['due_at'] ?? null;
+        $this->appendMoneyErrors($errors, 'goal', $data['goal']);
         if ($planDue !== $goalDue) {
             $errors['due_at'][] = 'Task plan and goal due_at must match.';
         }
 
         $today = CarbonImmutable::now('Asia/Tokyo')->toDateString();
         foreach ($data['subtasks'] as $index => $subtask) {
+            $this->appendMoneyErrors($errors, "subtasks.$index", $subtask);
             $dueAt = $subtask['due_at'] ?? null;
             if ($dueAt === null) {
                 continue;
@@ -152,5 +167,15 @@ final class TaskPlanController
         }
 
         return $errors;
+    }
+
+    private function appendMoneyErrors(array &$errors, string $path, array $data): void
+    {
+        $amount = $data['amount_minor'] ?? null;
+        $currency = $data['currency_code'] ?? null;
+        if (($amount === null) !== ($currency === null)) {
+            $errors["$path.amount_minor"][] = 'amount_minor and currency_code must be provided together.';
+            $errors["$path.currency_code"][] = 'currency_code and amount_minor must be provided together.';
+        }
     }
 }

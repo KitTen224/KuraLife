@@ -2,9 +2,8 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 1.8
-date: 2026/11/12
-date: 2026/10/30
+version: 1.10
+date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -17,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 1.8 |
+| バージョン | 1.10 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -167,8 +166,9 @@ status: Draft - implementation reference
 | `paymentMethodLabel` | Label | Convenience store、Bank transfer、Automatic card payment、Other | — |
 | `paymentScheduleForm` | Form | 表示名、Category、Payment method、管理開始月、終了予定月 | ○ |
 | `paymentScheduleDelete` | Icon/Button | ScheduleをConfirm後に削除。過去のPayment recordは削除しない | — |
+| `paymentRecurringSuggestion` | List/Button | `payment_schedule_id=null`のPayment recordを提案として表示。選択時は既存Formへ表示名・Category・開始月・終了月（開始月から表示6か月分）を事前入力するだけで保存しない | ○ |
 
-**処理内容:** Scheduleの作成・編集・削除はOwnerのScheduleだけを対象にする。月の入力は`YYYY-MM`で受け、Backendは月初日として保存する。終了月は開始月以降とする。Bills Checkと支払いToDo完了は同じ`payment_record`を更新し、関連ToDoがあれば完了状態も同期する。月Checkの日時はUserの記録時刻であり、銀行・コンビニ・カード会社の確認証拠ではない。
+**処理内容:** Scheduleの作成・編集・削除はOwnerのScheduleだけを対象にする。月の入力は`YYYY-MM`で受け、Backendは月初日として保存する。終了月は開始月以降とする。`payment_schedule_id=null`のPayment recordを選ぶと既存Formへ事前入力するが、Scheduleは作成しない。UserがSaveを押した時だけScheduleを作成し、成功後に元Payment recordを更新してLinkする。Link失敗時はScheduleを残してActionable Errorを表示し、自動Retry/Deleteはしない。Bills Checkと支払いToDo完了は同じ`payment_record`を更新し、関連ToDoがあれば完了状態も同期する。月Checkの日時はUserの記録時刻であり、銀行・コンビニ・カード会社の確認証拠ではない。
 **State:** Loading、Empty、Schedule form validation、Category section、Month check save、Save error、Delete confirm/cancel/error、Offline retry。
 **OUT OF SCOPE:** 支払票の折り目や店舗印を含むInvoice imageの撮影・保存・検証は現Batchでは提供しない。
 
@@ -487,3 +487,5 @@ status: Draft - implementation reference
 | 1.6 | 2026/11/12 | Combo内Subtaskの追加・削除・上下移動、User追加Subtaskのnullable source page、AI提案の有用性優先を反映。 |
 | 1.7 | 2026/11/17 | Product Owner決定によりMain navigationへBillsを追加し、定期支払Schedule、Category別月Board、User記録時刻、Invoice image延期の画面契約を追加。 |
 | 1.8 | 2026/11/17 | Bills上部のPayment history、Scheduleと同一Occurrenceの表示、Bills Checkと支払いToDo完了の同期を追加。 |
+| 1.9 | 2026/11/18 | Stage 6 P2D-A: Candidate reviewにPayment detected情報と保存後のPayment history連携を表示。Recurring Scheduleは作成しない。 |
+| 1.10 | 2026/11/18 | Stage 6 P2D-B: Billsの未Link Payment提案、明示的Save後の二段階Schedule/Record Link、Link失敗時の非破壊Errorを追加。 |

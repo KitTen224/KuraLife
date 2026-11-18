@@ -102,6 +102,25 @@ class GeminiDocumentAnalyzerTest extends TestCase
         $this->assertSame('goal-1', $result->toArray()['task_plan']['goal_candidate_key']);
     }
 
+    public function test_parser_rejects_missing_or_non_boolean_payment_detected(): void
+    {
+        foreach ([null, 'false'] as $value) {
+            $result = $this->relatedResult();
+            unset($result['candidates'][0]['payment_detected']);
+            if ($value !== null) {
+                $result['candidates'][0]['payment_detected'] = $value;
+            }
+            Http::fake(['https://generativelanguage.googleapis.com/*' => Http::response($this->providerResponse($result), 200)]);
+
+            try {
+                (new GeminiDocumentAnalyzer())->analyze(new AnalysisRequest('confirmed', [$this->page()], 'ja_simple'));
+                $this->fail('Expected invalid payment_detected to be rejected.');
+            } catch (AiDocumentAnalyzerException $exception) {
+                $this->assertSame('AI_INVALID_JSON', $exception->errorCode);
+            }
+        }
+    }
+
     public function test_parser_rejects_markdown_fences_and_extra_text(): void
     {
         foreach ([
@@ -205,6 +224,7 @@ class GeminiDocumentAnalyzerTest extends TestCase
                     'amount_minor' => null,
                     'currency_code' => null,
                     'billing_month' => null,
+                    'payment_detected' => false,
                     'source_page_nos' => [1],
                     'evidence' => 'Page one',
                     'explanation' => 'The notice asks for a procedure.',
@@ -224,6 +244,7 @@ class GeminiDocumentAnalyzerTest extends TestCase
                     'amount_minor' => null,
                     'currency_code' => null,
                     'billing_month' => null,
+                    'payment_detected' => false,
                     'source_page_nos' => [2],
                     'evidence' => 'Page two',
                     'explanation' => 'The form is listed as a required step.',

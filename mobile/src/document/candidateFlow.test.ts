@@ -1,7 +1,7 @@
 import { getUnsavedCandidates, moveCandidateKey, toggleCandidateGroupKeys, validateCandidateDraft } from './candidateFlow';
 import type { MockAiCandidate } from './types';
 
-const candidate = (key: string): MockAiCandidate => ({ candidate_key: key, role: 'subtask', parent_candidate_key: null, sort_order: 1, title: key, action: 'mock action', important_note: null, category_code: 'administrative', importance_code: 'medium', due_at: null, due_at_locked: false, amount_minor: null, currency_code: null, source_page_no: 1 });
+const candidate = (key: string): MockAiCandidate => ({ candidate_key: key, role: 'subtask', parent_candidate_key: null, sort_order: 1, title: key, action: 'mock action', important_note: null, category_code: 'administrative', importance_code: 'medium', due_at: null, due_at_locked: false, amount_minor: null, currency_code: null, billing_month: null, payment_detected: false, source_page_no: 1 });
 
 describe('candidate confirmation boundary', () => {
   it('only returns explicitly selected and not-yet-saved candidates', () => {

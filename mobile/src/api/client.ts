@@ -135,7 +135,7 @@ export const api = {
   todos: {
     list: (token: string, view: 'all' | 'overdue' | 'due_soon' | 'completed' = 'all', sort: 'due_at_asc' | 'importance_desc' | 'created_at_desc' = 'due_at_asc') =>
       request<{ todos: Todo[] }>(`/todos?view=${view}&sort=${sort}`, {}, token),
-    create: (token: string, body: { title: string; action?: string | null; important_note?: string | null; category_code?: string; importance_code?: string; due_at?: string | null; source_page_no?: number | null; amount_minor?: number | null; currency_code?: string | null }, idempotencyKey?: string) =>
+    create: (token: string, body: { title: string; action?: string | null; important_note?: string | null; category_code?: string; importance_code?: string; due_at?: string | null; source_page_no?: number | null; amount_minor?: number | null; currency_code?: string | null; billing_month?: string | null; payment_detected?: boolean }, idempotencyKey?: string) =>
       request<{ todo: Todo }>('/todos', { method: 'POST', headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined, ...json(body) }, token),
     update: (token: string, id: number, body: { title?: string; due_at?: string | null }) =>
       request<{ todo: Todo }>(`/todos/${id}`, { method: 'PATCH', ...json(body) }, token),
@@ -156,6 +156,10 @@ export const api = {
         importance_code: string;
         due_at: string | null;
         source_page_no: number | null;
+        amount_minor: number | null;
+        currency_code: string | null;
+        billing_month: string | null;
+        payment_detected: boolean;
       };
       subtasks: Array<{
         candidate_key: string;
@@ -166,6 +170,10 @@ export const api = {
         importance_code: string;
         due_at: string | null;
         source_page_no: number | null;
+        amount_minor: number | null;
+        currency_code: string | null;
+        billing_month: string | null;
+        payment_detected: boolean;
       }>;
     }, idempotencyKey: string) =>
       request<{ task_plan: TaskPlan }>('/task-plans', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, ...json(body) }, token),

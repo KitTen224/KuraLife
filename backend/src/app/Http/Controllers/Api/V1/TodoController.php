@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Models\PaymentRecord;
 use App\Models\Todo;
+use App\Services\AiPaymentRecordService;
 use App\Services\PaymentCompletionService;
 use App\Support\ApiResponse;
 use App\Support\TodoPresenter;
@@ -63,7 +64,7 @@ final class TodoController
         );
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(Request $request, AiPaymentRecordService $aiPaymentRecords): JsonResponse
     {
         $data = $request->all();
         $validator = Validator::make($data, $this->writeRules(false));
@@ -77,7 +78,8 @@ final class TodoController
             return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $businessErrors);
         }
 
-        $todo = DB::transaction(function () use ($request, $data): Todo {
+        $payment = null;
+        $todo = DB::transaction(function () use ($request, $data, $aiPaymentRecords, &$payment): Todo {
             $todo = $request->user()->todos()->create([
                 'title' => $data['title'],
                 'action' => $data['action'] ?? null,
@@ -89,12 +91,16 @@ final class TodoController
                 'status_code' => 'open',
                 'created_from' => 'manual',
             ]);
+            $payment = $aiPaymentRecords->createForTodo($todo, $data);
             $this->event($todo, $request, 'created');
 
             return $todo;
         });
 
-        return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo)], 201);
+        return ApiResponse::success($request, [
+            'todo' => TodoPresenter::summary($todo),
+            'payment_record_id' => $payment?->getKey(),
+        ], 201);
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -179,6 +185,8 @@ final class TodoController
             'due_at' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'amount_minor' => ['sometimes', 'nullable', 'integer', 'min:0'],
             'currency_code' => ['sometimes', 'nullable', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'billing_month' => ['sometimes', 'nullable', 'date_format:Y-m'],
+            'payment_detected' => ['sometimes', 'boolean'],
         ];
     }
 

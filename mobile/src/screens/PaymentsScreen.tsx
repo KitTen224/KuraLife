@@ -7,6 +7,7 @@ import type { PaymentRecord, PaymentSchedule } from '../api/contracts';
 import { useAuth } from '../auth/AuthContext';
 import type { MainTabParamList } from '../navigation/types';
 import { Card, Field, LoadingState, PrimaryButton, SectionTitle, SecondaryButton, StateMessage } from '../components/Ui';
+import { getRecurringSuggestionPrefill, getRecurringSuggestions } from '../payments/recurringSuggestions';
 import { colors, styles } from '../theme';
 
 type Props = BottomTabScreenProps<MainTabParamList, 'Payments'>;
@@ -78,6 +79,7 @@ export function PaymentsScreen(_props: Props) {
   const [method, setMethod] = useState<MethodOption>(DEFAULT_METHOD);
   const [startMonth, setStartMonth] = useState(month);
   const [endMonth, setEndMonth] = useState(addMonths(month, 5));
+  const [sourcePaymentRecordId, setSourcePaymentRecordId] = useState<number>();
   const [formError, setFormError] = useState<string>();
   const [busyKey, setBusyKey] = useState<string>();
   const months = useMemo(() => Array.from({ length: 6 }, (_, index) => addMonths(month, index)), [month]);
@@ -103,6 +105,19 @@ export function PaymentsScreen(_props: Props) {
 
   const activeCount = schedules.reduce((sum, schedule) => sum + months.filter((item) => inRange(item, schedule)).length, 0);
   const completedCount = schedules.reduce((sum, schedule) => sum + months.filter((item) => inRange(item, schedule) && recordFor(schedule, item)?.payment_state === 'paid_by_user').length, 0);
+  const suggestions = useMemo(() => getRecurringSuggestions(history), [history]);
+
+  const selectSuggestion = (record: PaymentRecord) => {
+    const prefill = getRecurringSuggestionPrefill(record, months.length);
+    const matchingCategory = CATEGORIES.find((option) => option.apiCode === prefill.categoryCode) || CATEGORIES[CATEGORIES.length - 1]!;
+    setTitle(prefill.title);
+    setCategory(matchingCategory);
+    setStartMonth(prefill.startMonth);
+    setEndMonth(prefill.endMonth);
+    setSourcePaymentRecordId(prefill.paymentRecordId);
+    setFormOpen(true);
+    setFormError(undefined);
+  };
 
   const addSchedule = async () => {
     if (!token) return;
@@ -112,7 +127,19 @@ export function PaymentsScreen(_props: Props) {
     setBusyKey('create');
     setFormError(undefined);
     try {
-      await api.paymentSchedules.create(token, { schedule_title: title.trim(), category_code: category.apiCode, payment_method: method.code, start_month: startMonth, end_month: endMonth });
+      const result = await api.paymentSchedules.create(token, { schedule_title: title.trim(), category_code: category.apiCode, payment_method: method.code, start_month: startMonth, end_month: endMonth });
+      const sourceRecordId = sourcePaymentRecordId;
+      setSourcePaymentRecordId(undefined);
+      if (sourceRecordId !== undefined) {
+        try {
+          await api.paymentRecords.update(token, sourceRecordId, { payment_schedule_id: result.payment_schedule.payment_schedule_id });
+        } catch (reason) {
+          await load(true);
+          setFormOpen(false);
+          setError(`Payment plan saved, but the original payment could not be linked. Refresh and check the plan. No retry was attempted. ${userFacingError(reason)}`);
+          return;
+        }
+      }
       setTitle(''); setFormOpen(false); await load(true);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) await signOut();
@@ -159,8 +186,9 @@ export function PaymentsScreen(_props: Props) {
     <Text style={styles.subtitle}>Track recurring payments by month. A check records your confirmation; it is not bank verification.</Text>
     {error ? <Text style={styles.error}>{error}</Text> : null}
     <Card><SectionTitle>Payment history</SectionTitle><Text style={styles.muted}>Recent user-recorded payment completions. History remains available when a plan is removed.</Text>{history.filter((record) => record.payment_state === 'paid_by_user').slice(0, 8).map((record) => <View key={record.payment_record_id} style={{ borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 8 }}><Text style={{ color: colors.ink, fontWeight: '700' }}>{record.record_title}</Text><Text style={styles.muted}>{record.billing_month || 'Month unknown'} · {recordedLabel(record)}</Text></View>)}{history.every((record) => record.payment_state !== 'paid_by_user') ? <Text style={styles.muted}>No payment history yet.</Text> : null}</Card>
+    <Card><SectionTitle>Suggested recurring plans</SectionTitle><Text style={styles.muted}>Choose a saved payment to pre-fill the existing plan form. Nothing is saved until you press Save.</Text>{suggestions.length === 0 ? <Text style={styles.muted}>No unlinked payments.</Text> : suggestions.slice(0, 8).map((record) => <View key={record.payment_record_id} style={{ borderTopColor: colors.line, borderTopWidth: 1, paddingTop: 8 }}><Text style={{ color: colors.ink, fontWeight: '700' }}>{record.record_title}</Text><Text style={styles.muted}>{record.billing_month || 'Month unknown'} · {categoryLabel(record.category_code)}</Text><SecondaryButton label="Use for recurring plan" onPress={() => selectSuggestion(record)} /></View>)}</Card>
     <Card><SectionTitle>Progress</SectionTitle><Text style={{ color: colors.ink, fontSize: 28, fontWeight: '800' }}>{completedCount} / {activeCount}</Text><Text style={styles.muted}>payment months marked complete in the visible six-month range</Text></Card>
-    <PrimaryButton label={formOpen ? 'Close add payment plan' : 'Add payment plan'} onPress={() => { setFormOpen((open) => !open); setFormError(undefined); }} />
+    <PrimaryButton label={formOpen ? 'Close add payment plan' : 'Add payment plan'} onPress={() => { setFormOpen((open) => { if (open) setSourcePaymentRecordId(undefined); return !open; }); setFormError(undefined); }} />
     {formOpen ? <Card><SectionTitle>New payment plan</SectionTitle><Field label="Plan name" value={title} onChangeText={setTitle} placeholder="e.g. Apartment rent" autoCapitalize="sentences" error={formError} /><Text style={styles.label}>Category</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{CATEGORIES.map((option) => <Pressable key={option.code} accessibilityRole="radio" accessibilityState={{ selected: category.code === option.code }} onPress={() => setCategory(option)} style={{ borderColor: category.code === option.code ? colors.primary : colors.line, borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 }}><Text style={{ color: category.code === option.code ? colors.primary : colors.ink, fontWeight: '600' }}>{option.label}</Text></Pressable>)}</View><Text style={styles.label}>Payment method</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{METHODS.map((option) => <Pressable key={option.code} accessibilityRole="radio" accessibilityState={{ selected: method.code === option.code }} onPress={() => setMethod(option)} style={{ borderColor: method.code === option.code ? colors.primary : colors.line, borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 }}><Text style={{ color: method.code === option.code ? colors.primary : colors.ink, fontWeight: '600' }}>{option.label}</Text></Pressable>)}</View><Field label="Start month" value={startMonth} onChangeText={setStartMonth} placeholder="YYYY-MM" keyboardType="numbers-and-punctuation" /><Field label="Expected end month" value={endMonth} onChangeText={setEndMonth} placeholder="YYYY-MM" keyboardType="numbers-and-punctuation" /><PrimaryButton label={busyKey === 'create' ? 'Saving…' : 'Save payment plan'} onPress={() => void addSchedule()} disabled={busyKey === 'create'} /></Card> : null}
     <Card><SectionTitle>Monthly board</SectionTitle><ScrollView horizontal showsHorizontalScrollIndicator={false}><View style={{ gap: 8, minWidth: 690 }}><View style={{ flexDirection: 'row', gap: 6 }}><Text style={{ color: colors.muted, fontSize: 12, width: 150 }}>Payment plan</Text>{months.map((item) => <Text key={item} style={{ color: colors.muted, fontSize: 12, textAlign: 'center', width: 82 }}>{item}</Text>)}</View>{schedules.length === 0 ? <Text style={styles.muted}>No payment plans yet.</Text> : schedules.map((schedule) => <View key={schedule.payment_schedule_id} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}><View style={{ width: 150 }}><Text style={{ color: colors.ink, fontWeight: '700' }}>{schedule.schedule_title}</Text><Text style={styles.muted}>{categoryLabel(schedule.category_code)} · {methodLabel(schedule.payment_method)}</Text></View>{months.map((item) => { const active = inRange(item, schedule); const record = recordFor(schedule, item); const checked = record?.payment_state === 'paid_by_user'; const busy = busyKey === `${schedule.payment_schedule_id}:${item}`; return <Pressable key={item} accessibilityRole="checkbox" accessibilityLabel={`${schedule.schedule_title} ${item}`} accessibilityState={{ checked, disabled: !active || busy }} disabled={!active || busy} onPress={() => void toggleMonth(schedule, item)} style={{ alignItems: 'center', backgroundColor: active ? (checked ? '#E4F5EF' : colors.surface) : colors.canvas, borderColor: checked ? colors.success : colors.line, borderRadius: 10, borderWidth: 1, height: 58, justifyContent: 'center', width: 82 }}><Text style={{ color: checked ? colors.success : colors.muted, fontSize: 22, fontWeight: '800' }}>{active ? (checked ? '✓' : '○') : '—'}</Text>{checked ? <Text style={{ color: colors.muted, fontSize: 8 }}>{record ? recordedLabel(record).replace('Recorded ', '') : ''}</Text> : null}</Pressable>; })}</View>)}</View></ScrollView></Card>
     <Card><SectionTitle>Manage plans</SectionTitle>{schedules.length === 0 ? <Text style={styles.muted}>Plans you add will appear here.</Text> : schedules.map((schedule) => <View key={schedule.payment_schedule_id} style={{ alignItems: 'center', borderTopColor: colors.line, borderTopWidth: 1, flexDirection: 'row', gap: 10, paddingVertical: 10 }}><View style={{ flex: 1 }}><Text style={{ color: colors.ink, fontWeight: '700' }}>{schedule.schedule_title}</Text><Text style={styles.muted}>{schedule.start_month} to {schedule.end_month}</Text></View><SecondaryButton label={busyKey === `delete:${schedule.payment_schedule_id}` ? 'Removing…' : 'Remove'} onPress={() => removeSchedule(schedule)} disabled={Boolean(busyKey)} /></View>)}</Card>

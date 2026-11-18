@@ -42,6 +42,44 @@ final class TodoPaymentDashboardTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'data.todos');
     }
 
+    public function test_ai_standalone_payment_candidate_creates_one_unpaid_linked_record_and_false_does_not(): void
+    {
+        $token = $this->register('ai-payment-standalone@example.com');
+        $payload = [
+            'title' => 'Pay residence tax',
+            'action' => 'Pay the amount shown on the notice.',
+            'category_code' => 'tax',
+            'importance_code' => 'high',
+            'due_at' => '2026-12-20',
+            'amount_minor' => 45000,
+            'currency_code' => 'JPY',
+            'billing_month' => '2026-12',
+            'payment_detected' => true,
+        ];
+
+        $created = $this->withToken($token)->postJson('/api/v1/todos', $payload)->assertCreated();
+        $todoId = $created->json('data.todo.todo_id');
+        $paymentId = $created->json('data.payment_record_id');
+        self::assertIsInt($paymentId);
+        self::assertSame(1, PaymentRecord::query()->where('todo_id', $todoId)->count());
+        self::assertDatabaseHas('payment_records', [
+            'id' => $paymentId,
+            'todo_id' => $todoId,
+            'payment_schedule_id' => null,
+            'billing_month' => '2026-12-01',
+            'payment_state' => 'unpaid',
+            'paid_at' => null,
+            'issued_at' => null,
+            'amount_minor' => 45000,
+            'currency_code' => 'JPY',
+        ]);
+
+        $this->withToken($token)->postJson('/api/v1/todos', [...$payload, 'title' => 'No payment candidate', 'payment_detected' => false])
+            ->assertCreated()
+            ->assertJsonPath('data.payment_record_id', null);
+        self::assertSame(1, PaymentRecord::query()->count());
+    }
+
     public function test_todo_ownership_and_delete_unlinks_payment_without_deleting_history(): void
     {
         $ownerToken = $this->register('todo-owner-two@example.com');
@@ -336,6 +374,38 @@ final class TodoPaymentDashboardTest extends TestCase
         ], ['Idempotency-Key' => 'plan-key-manual-subtask'])
             ->assertCreated()
             ->assertJsonPath('data.task_plan.subtasks.0.source_page_no', null);
+    }
+
+    public function test_ai_task_plan_payment_candidates_are_atomic_and_idempotent(): void
+    {
+        $token = $this->register('ai-payment-plan@example.com');
+        $deadline = now('Asia/Tokyo')->addDays(5)->toDateString();
+        $payload = [
+            'title' => 'Pay the notice',
+            'document_type_code' => 'payment_notice',
+            'document_importance_code' => 'high',
+            'due_at' => $deadline,
+            'goal' => [
+                'title' => 'Pay the notice', 'action' => 'Pay the notice.', 'category_code' => 'utility',
+                'importance_code' => 'high', 'due_at' => $deadline, 'source_page_no' => 1,
+                'amount_minor' => 12000, 'currency_code' => 'JPY', 'billing_month' => '2026-12', 'payment_detected' => true,
+            ],
+            'subtasks' => [[
+                'candidate_key' => 'payment-subtask', 'title' => 'Confirm payment method', 'action' => 'Confirm the method.',
+                'category_code' => 'utility', 'importance_code' => 'medium', 'due_at' => $deadline, 'source_page_no' => 1,
+                'amount_minor' => null, 'currency_code' => null, 'billing_month' => null, 'payment_detected' => false,
+            ]],
+        ];
+
+        $first = $this->withToken($token)->postJson('/api/v1/task-plans', $payload, ['Idempotency-Key' => 'ai-payment-plan-001'])
+            ->assertCreated();
+        $planId = $first->json('data.task_plan.task_plan_id');
+        self::assertSame(1, PaymentRecord::query()->whereHas('todo', fn ($query) => $query->where('task_plan_id', $planId))->count());
+        self::assertDatabaseHas('payment_records', ['billing_month' => '2026-12-01', 'payment_schedule_id' => null, 'payment_state' => 'unpaid']);
+
+        $this->withToken($token)->postJson('/api/v1/task-plans', $payload, ['Idempotency-Key' => 'ai-payment-plan-001'])
+            ->assertOk()->assertJsonPath('data.task_plan.task_plan_id', $planId);
+        self::assertSame(1, PaymentRecord::query()->whereHas('todo', fn ($query) => $query->where('task_plan_id', $planId))->count());
     }
 
     private function register(string $email): string

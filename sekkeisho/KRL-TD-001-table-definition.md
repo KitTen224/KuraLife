@@ -2,8 +2,8 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 1.4
-date: 2026/10/30
+version: 1.5
+date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 1.4 |
+| バージョン | 1.5 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -110,7 +110,7 @@ Master tableにすることで、新しいCategory/Importanceを追加してもT
 |---|---|---|
 | `analysis_sessions` | `id uuid`, `user_id`, `status`, `privacy_review_status varchar(16)`, `redaction_applied boolean`, `explanation_language`, `retry_count`, `page_count`, `translation_object_key text nullable`, `last_error_code`, `expires_at timestamptz NOT NULL`, timestamps | FK User CASCADE。`privacy_review_status`は`required/confirmed/blocked`、`redaction_applied`はDefault `false`。Privacy metadataはTransientでSessionと同じ5分Purge対象。Statusは`queued/analyzing/result/error/cancelled/expired`。 |
 | `analysis_pages` | `id uuid`, `analysis_session_id`, `page_no`, `temporary_object_key`, `quality_status`, `expires_at`, `created_at` | FK Session CASCADE、UNIQUE `session_id + page_no`、pageは1-10。 |
-| `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `role`, `parent_candidate_key`, `sort_order`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `source_page_no nullable`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。`role`は`standalone/goal/subtask`、`sort_order`は提案・User変更後の順序。 |
+| `analysis_candidates` | `id uuid`, `analysis_session_id`, `candidate_key`, `role`, `parent_candidate_key`, `sort_order`, `title`, `action`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `billing_month char(7) nullable`, `payment_detected boolean default false`, `source_page_no nullable`, `save_status`, `saved_todo_id`, timestamps | FK Session、Category、Importance、ToDo。UNIQUE `session_id + candidate_key`。`role`は`standalone/goal/subtask`、`sort_order`は提案・User変更後の順序。`payment_detected=true`の保存CandidateだけがPayment record連携対象。 |
 
 Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Logout、Session expired、Background 5分超過またはExpired時にPurgeする。App Killでも`expires_at`を読むServer側`JOB-ANL-PURGE-001`が期限到来を検出する。Terminal化時にCandidate行/Result内容を破棄し、Private Storage APIによるObject削除確認後にPage/Session行をHard Deleteする。Storage失敗時はTerminalのSessionとObject Keyだけを再試行用に残し、保存済みToDoを削除しない。DB行の削除だけでStorage Object削除済みとはみなさない。
 `explanation_language`は`ja_simple/vi/my/ne/id/km`だけを許可する。原文言語`ja`とは別である。翻訳Objectは暗号化Private領域に置き、Session期限またはPurge時に削除する。Candidateの`due_at`はProviderの`due_date`をValidationした日付値（`YYYY-MM-DD`またはNULL）であり、時刻を補完しない。
@@ -274,3 +274,4 @@ The local migration order adds `payment_schedules` after the master `categories`
 | 1.2 | 2026/11/12 | AI Candidateのstandalone/Goal/Subtask分岐、`sort_order`、User追加Subtaskのnullable `source_page_no`を反映。 |
 | 1.3 | 2026/11/17 | Billsの定期支払管理用`payment_schedules`、Owner isolation、月初日範囲制約、Payment recordと独立した削除Lifecycleを追加。 |
 | 1.4 | 2026/11/17 | `payment_records.payment_schedule_id`を追加し、Scheduleの月Occurrence、Payment history、関連ToDo完了を一つのRecordへ統合。 |
+| 1.5 | 2026/11/18 | Stage 6 P2D-A: transient `analysis_candidates.payment_detected` とAI Candidate保存時のPayment record作成規則を追加。 |

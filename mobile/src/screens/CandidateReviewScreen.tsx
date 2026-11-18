@@ -21,12 +21,19 @@ function SelectionCircle({ selected, disabled, onPress, label }: { selected: boo
   </Pressable>;
 }
 
+function CandidatePaymentFacts({ candidate }: { candidate: MockAiCandidate }) {
+  if (!candidate.payment_detected) return <Text style={styles.muted}>No payment record will be created from this candidate.</Text>;
+  const amount = candidate.amount_minor === null ? 'Amount: not confirmed' : `Amount: ${candidate.amount_minor} ${candidate.currency_code || ''}`.trim();
+  return <Text style={styles.muted}>Payment detected · {amount} · Billing month: {candidate.billing_month || 'not confirmed'} · saved as unpaid</Text>;
+}
+
 function CandidateDetails({ candidate, selected, draft, deadline, onChange }: { candidate: MockAiCandidate; selected: boolean; draft: CandidateDraft; deadline: string | null; onChange: (draft: CandidateDraft) => void }) {
   const editable = selected && candidate.role === 'subtask';
   const validation = editable ? validateCandidateDraft(draft, { minDate: new Date().toISOString().slice(0, 10), maxDate: deadline || undefined }) : null;
 
   return <View style={{ gap: 8 }}>
     <Text style={{ color: colors.ink }}>{candidate.action}</Text>
+    <CandidatePaymentFacts candidate={candidate} />
     {candidate.important_note ? <Text style={styles.muted}>Important note: {candidate.important_note}</Text> : null}
     {candidate.role === 'goal' ? <>
       <Text style={styles.muted}>This is the fixed main goal of the combo.</Text>
@@ -73,7 +80,7 @@ function TaskPlanCard({ goal, subtasks, selected, saved, draftFor, deadline, onT
 }
 
 function StandaloneCandidateCard({ candidate, selected, saved, onToggle }: { candidate: MockAiCandidate; selected: boolean; saved: boolean; onToggle: () => void }) {
-  return <Card><View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}><SelectionCircle selected={selected || saved} disabled={saved} onPress={onToggle} label={`Select ${candidate.title}`} /><View style={{ flex: 1, gap: 5 }}><Text style={{ color: colors.ink, fontSize: 17, fontWeight: '800' }}>{candidate.title}</Text><Text style={styles.muted}>{candidate.action || 'No action description was returned.'}</Text><Text style={styles.muted}>{candidate.due_at ? `Due ${formatDate(candidate.due_at)}` : 'Due date: not confirmed'} · Page {candidate.source_page_no ?? 'not specified'}</Text>{candidate.important_note ? <Text style={styles.muted}>Important note: {candidate.important_note}</Text> : null}</View></View></Card>;
+  return <Card><View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}><SelectionCircle selected={selected || saved} disabled={saved} onPress={onToggle} label={`Select ${candidate.title}`} /><View style={{ flex: 1, gap: 5 }}><Text style={{ color: colors.ink, fontSize: 17, fontWeight: '800' }}>{candidate.title}</Text><Text style={styles.muted}>{candidate.action || 'No action description was returned.'}</Text><Text style={styles.muted}>{candidate.due_at ? `Due ${formatDate(candidate.due_at)}` : 'Due date: not confirmed'} · Page {candidate.source_page_no ?? 'not specified'}</Text><CandidatePaymentFacts candidate={candidate} />{candidate.important_note ? <Text style={styles.muted}>Important note: {candidate.important_note}</Text> : null}</View></View></Card>;
 }
 
 export function CandidateReviewScreen({ navigation }: Props) {
@@ -131,6 +138,8 @@ export function CandidateReviewScreen({ navigation }: Props) {
       due_at_locked: false,
       amount_minor: null,
       currency_code: null,
+      billing_month: null,
+      payment_detected: false,
       source_page_no: null,
     };
     const wasSelected = planSelected;
@@ -154,7 +163,7 @@ export function CandidateReviewScreen({ navigation }: Props) {
       setError(undefined);
       try {
         for (const candidate of standalone) {
-          await api.todos.create(token, { title: candidate.title, action: candidate.action, important_note: candidate.important_note, category_code: candidate.category_code, importance_code: candidate.importance_code, due_at: candidate.due_at, source_page_no: candidate.source_page_no }, `stage6-${candidate.candidate_key}`);
+          await api.todos.create(token, { title: candidate.title, action: candidate.action, important_note: candidate.important_note, category_code: candidate.category_code, importance_code: candidate.importance_code, due_at: candidate.due_at, source_page_no: candidate.source_page_no, amount_minor: candidate.amount_minor, currency_code: candidate.currency_code, billing_month: candidate.billing_month, payment_detected: candidate.payment_detected }, `stage6-${candidate.candidate_key}`);
         }
         await purgeTransientAnalysis();
         markCandidatesSaved(standalone.map((candidate) => candidate.candidate_key));
@@ -185,6 +194,10 @@ export function CandidateReviewScreen({ navigation }: Props) {
           importance_code: goal.importance_code,
           due_at: goal.due_at,
           source_page_no: goal.source_page_no,
+          amount_minor: goal.amount_minor,
+          currency_code: goal.currency_code,
+          billing_month: goal.billing_month,
+          payment_detected: goal.payment_detected,
         },
         subtasks: selected.map((candidate) => {
           const draft = draftFor(candidate);
@@ -197,6 +210,10 @@ export function CandidateReviewScreen({ navigation }: Props) {
             importance_code: candidate.importance_code,
             due_at: draft.dueAt || null,
             source_page_no: candidate.source_page_no,
+            amount_minor: candidate.amount_minor,
+            currency_code: candidate.currency_code,
+            billing_month: candidate.billing_month,
+            payment_detected: candidate.payment_detected,
           };
         }),
       }, idempotencyKey.current);

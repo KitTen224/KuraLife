@@ -2,8 +2,8 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 2.0
-date: 2026/11/12
+version: 2.2
+date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 2.0 |
+| バージョン | 2.2 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -243,6 +243,7 @@ AI error
 - Combo内でSubtaskを追加、削除、上下移動、許可された範囲の編集ができる。Goalは固定する。
 - 最終的な`Save to ToDo`で確認済みのcomboまたはstandalone Candidateを保存する。保存前はすべてin-memory transient draftである。
 - 保存したCandidateだけがToDoになる。削除したSubtaskや見送ったCandidateはDashboard、ToDo list、Notificationに出さない。
+- Candidateの`payment_detected=true`は保存時にPayment historyへ一件を同時作成する。`false`またはPayment factsなしはPaymentを作成しない。作成Recordは未払い・Provider未確認として扱い、定期Scheduleは推測しない。
 - 請求書画像保存はOFFが初期値。ONの場合だけ保存処理を行う。
 
 ### 8.2 一部保存後の動作
@@ -314,6 +315,7 @@ graph LR
 - Dashboard内の行で`API-PAY-001`を使って一件編集する。Payment編集はToDo期限・通知を自動更新しない。Record削除は対象を示してConfirmした後`API-PAY-002`で一件だけ行う。Cancelでは変更しない。
 - ToDoを削除した場合もPayment recordは残し、ToDoとのLinkだけを外す。ToDoに所有されるInvoice imageは既存の削除規則に従う。Recordだけの削除ではToDoとImageを残し、ImageのRecord Linkだけを外す。
 - 行に保存済み`invoice_image_id`がある時だけ「画像を表示」を出し、押した時に`API-IMG-002`から5分URLを取得してInline表示する。期限切れは再取得し、表示Errorと保存ErrorのRetryを混同しない。
+- AI Candidate保存で作成したPayment recordはToDoと同じTransactionに属し、Bills上部のPayment historyへ表示する。Task Plan combo内の各`payment_detected=true` Candidateは各ToDoに一件ずつLinkし、同じIdempotency-Keyの再送では増えない。
 
 ### 9.3 Bills・定期支払管理
 
@@ -326,6 +328,7 @@ graph LR
 - BillsはCategoryごとに分け、横方向の月Boardで各月の未確認・User記録済みを表示する。
 - Userが月をCheckした時だけ`paid_by_user`相当の記録と`paid_at`を保存する。Checkは銀行、Combiniまたは支払先の確認を意味しない。
 - 実際の支払証跡画像の撮影・保存は現Batchでは対象外とし、将来の別決定までUIから提供しない。
+- `payment_schedule_id=null`のPayment recordはBillsに「Suggested recurring plan」として表示する。選択は既存Schedule formの表示名・Category・管理開始月をRecordから事前入力するだけで、APIを呼ばない。UserがSaveを押した時だけ`API-PAY-004`でScheduleを作成し、成功後に`API-PAY-001`で元RecordへSchedule IDをLinkする。Link失敗時も作成済みScheduleは削除せず、再試行しないActionable Errorを表示する。Recurringの推測、未来月の自動生成、AI呼出しは行わない。
 
 ## 10. FLOW-ACCOUNT-001 - Profile・Notification・削除
 
@@ -454,3 +457,5 @@ graph LR
 | 1.8 | 2026/11/13 | Stage 6 Batch 0: `SCR-DOC-002`上のSending/Analyzing overlay、inline `Retry AI`、cancel/close/save-success時の即時Transient cleanupと5分TTL fallbackを反映。blank processing screenと別Retry blockは設けない。 |
 | 1.9 | 2026/11/17 | Product Owner決定によりPayment historyをDashboardだけの補助領域から拡張し、`SCR-PAY-001`のBills定期支払管理、月別Check、Payment methodおよびInvoice image延期を追加。 |
 | 2.0 | 2026/11/17 | Bills上部のPayment historyとScheduleのOccurrenceを同一`payment_record`で統合し、Bills Checkと支払いToDo完了を相互同期する契約を追加。 |
+| 2.1 | 2026/11/18 | Stage 6 P2D-A: AI Candidate保存時のPayment history連携、false時の非作成、Task Plan atomic/idempotent保存を反映。 |
+| 2.2 | 2026/11/18 | Stage 6 P2D-B: 未Link PaymentのBills提案、明示的なSave後のSchedule作成と元Record Link、Link失敗時の非破壊Errorを追加。 |
