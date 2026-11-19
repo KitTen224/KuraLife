@@ -8,6 +8,8 @@ use App\Services\AiPaymentRecordService;
 use App\Services\PaymentCompletionService;
 use App\Support\ApiResponse;
 use App\Support\TodoPresenter;
+use App\Support\TodoNotificationPreferenceService;
+use App\Support\NotificationDeliveryService;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -91,6 +93,7 @@ final class TodoController
                 'status_code' => 'open',
                 'created_from' => 'manual',
             ]);
+            TodoNotificationPreferenceService::sync($todo, $data['notification'] ?? null);
             $payment = $aiPaymentRecords->createForTodo($todo, $data);
             $this->event($todo, $request, 'created');
 
@@ -113,7 +116,7 @@ final class TodoController
         return ApiResponse::success($request, ['todo' => TodoPresenter::detail($todo)]);
     }
 
-    public function update(Request $request, int $id): JsonResponse
+    public function update(Request $request, int $id, NotificationDeliveryService $deliveries): JsonResponse
     {
         $todo = $this->ownedTodo($request, $id);
         if ($todo === null) {
@@ -133,37 +136,47 @@ final class TodoController
             return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $businessErrors);
         }
 
-        DB::transaction(function () use ($todo, $data, $request): void {
+        $dueChanged = array_key_exists('due_at', $data) && (string) $todo->due_at?->toDateString() !== (string) ($data['due_at'] ?? null);
+        $notificationChanged = array_key_exists('notification', $data);
+        DB::transaction(function () use ($todo, $data, $request, $deliveries, $dueChanged, $notificationChanged): void {
+            $notification = $data['notification'] ?? null;
+            unset($data['notification']);
             $todo->fill($data);
             $todo->save();
+            if ($dueChanged || $notificationChanged) {
+                $deliveries->cancelForTodo((int) $todo->getKey());
+            }
+            TodoNotificationPreferenceService::sync($todo, $notification);
             $this->event($todo, $request, 'updated');
         });
 
         return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo->fresh())]);
     }
 
-    public function complete(Request $request, int $id, PaymentCompletionService $paymentCompletion): JsonResponse
+    public function complete(Request $request, int $id, PaymentCompletionService $paymentCompletion, NotificationDeliveryService $deliveries): JsonResponse
     {
         $todo = $this->ownedTodo($request, $id);
         if ($todo === null) {
             return $this->notFound($request);
         }
 
-        DB::transaction(function () use ($todo, $request, $paymentCompletion): void {
+        DB::transaction(function () use ($todo, $request, $paymentCompletion, $deliveries): void {
             $paymentCompletion->completeTodo($todo, (int) $request->user()->getKey());
+            $deliveries->cancelForTodo((int) $todo->getKey());
         });
 
         return ApiResponse::success($request, ['todo' => TodoPresenter::summary($todo->fresh())]);
     }
 
-    public function destroy(Request $request, int $id): JsonResponse
+    public function destroy(Request $request, int $id, NotificationDeliveryService $deliveries): JsonResponse
     {
         $todo = $this->ownedTodo($request, $id);
         if ($todo === null) {
             return $this->notFound($request);
         }
 
-        DB::transaction(function () use ($todo, $request): void {
+        DB::transaction(function () use ($todo, $request, $deliveries): void {
+            $deliveries->cancelForTodo((int) $todo->getKey());
             $todo->update(['status_code' => 'deleted']);
             $todo->delete();
             PaymentRecord::query()->where('user_id', $request->user()->getKey())->where('todo_id', $todo->getKey())->update(['todo_id' => null]);
@@ -187,6 +200,10 @@ final class TodoController
             'currency_code' => ['sometimes', 'nullable', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
             'billing_month' => ['sometimes', 'nullable', 'date_format:Y-m'],
             'payment_detected' => ['sometimes', 'boolean'],
+            'notification' => ['sometimes', 'array'],
+            'notification.enabled' => ['required_with:notification', 'boolean'],
+            'notification.lead_days' => ['sometimes', 'array', 'min:1', 'max:2'],
+            'notification.lead_days.*' => ['integer', 'distinct', 'in:1,3,7'],
         ];
     }
 

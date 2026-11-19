@@ -66,4 +66,14 @@ final class Todo extends Model
     {
         return $this->hasMany(TodoEvent::class);
     }
+
+    public function notificationRules(): HasMany
+    {
+        return $this->hasMany(TodoNotificationRule::class)->orderByDesc('lead_days');
+    }
+
+    public function notificationDeliveries(): HasMany
+    {
+        return $this->hasMany(NotificationDelivery::class);
+    }
 }

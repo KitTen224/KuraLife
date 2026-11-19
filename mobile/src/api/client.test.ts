@@ -98,4 +98,27 @@ describe('API error normalization', () => {
     expect(String(fetchMock.mock.calls[5]?.[0])).toContain('/payment-records?per_page=20');
     fetchMock.mockRestore();
   });
+
+  it('uses notification settings and device request shapes', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { notification_settings: { app_notification_enabled: true, lead_days: [3, 1], time: '09:00', timezone: 'Asia/Tokyo' } } }),
+    } as Response);
+
+    await api.notifications.settings.get('token');
+    await api.notifications.settings.update('token', false);
+    await api.notifications.devices.register('token', {
+      installation_key: 'installation-key-123456', platform: 'android', os_permission_status: 'granted', push_token: 'native-token',
+    });
+    await api.notifications.devices.revoke('token', 42);
+
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/me/notification-settings');
+    expect(fetchMock.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ app_notification_enabled: false }) }));
+    expect(fetchMock.mock.calls[2]?.[1]).toEqual(expect.objectContaining({ method: 'POST', body: JSON.stringify({
+      installation_key: 'installation-key-123456', platform: 'android', os_permission_status: 'granted', push_token: 'native-token',
+    }) }));
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/me/devices/42');
+    expect(fetchMock.mock.calls[3]?.[1]).toEqual(expect.objectContaining({ method: 'DELETE' }));
+    fetchMock.mockRestore();
+  });
 });

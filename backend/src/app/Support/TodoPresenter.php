@@ -8,6 +8,8 @@ final class TodoPresenter
 {
     public static function summary(Todo $todo): array
     {
+        $todo->loadMissing('notificationRules');
+
         return [
             'todo_id' => $todo->getKey(),
             'task_plan_id' => $todo->task_plan_id,
@@ -28,6 +30,7 @@ final class TodoPresenter
             'created_from' => $todo->created_from,
             'created_at' => $todo->created_at?->toISOString(),
             'updated_at' => $todo->updated_at?->toISOString(),
+            'notification' => TodoNotificationPreferenceService::summary($todo),
         ];
     }
 

@@ -7,6 +7,7 @@ use App\Models\Todo;
 use App\Services\AiPaymentRecordService;
 use App\Support\ApiResponse;
 use App\Support\TaskPlanPresenter;
+use App\Support\TodoNotificationPreferenceService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -61,6 +62,10 @@ final class TaskPlanController
             'subtasks.*.currency_code' => ['sometimes', 'nullable', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
             'subtasks.*.billing_month' => ['sometimes', 'nullable', 'date_format:Y-m'],
             'subtasks.*.payment_detected' => ['sometimes', 'boolean'],
+            'notification' => ['sometimes', 'array'],
+            'notification.enabled' => ['required_with:notification', 'boolean'],
+            'notification.lead_days' => ['sometimes', 'array', 'min:1', 'max:2'],
+            'notification.lead_days.*' => ['integer', 'distinct', 'in:1,3,7'],
         ]);
 
         if ($validator->fails()) {
@@ -84,10 +89,10 @@ final class TaskPlanController
                 'idempotency_key' => $idempotencyKey,
             ]);
 
-            $goal = $this->createTodo($plan, $data['goal'], 'goal', 0);
+            $goal = $this->createTodo($plan, $data['goal'], 'goal', 0, null, $data['notification'] ?? null);
             $aiPaymentRecords->createForTodo($goal, $data['goal']);
             foreach ($data['subtasks'] as $index => $subtask) {
-                $todo = $this->createTodo($plan, $subtask, 'subtask', $index + 1, $goal->getKey());
+                $todo = $this->createTodo($plan, $subtask, 'subtask', $index + 1, $goal->getKey(), $data['notification'] ?? null);
                 $aiPaymentRecords->createForTodo($todo, $subtask);
             }
 
@@ -107,11 +112,12 @@ final class TaskPlanController
         return ApiResponse::success($request, ['task_plan' => TaskPlanPresenter::detail($plan)]);
     }
 
-    private function createTodo(TaskPlan $plan, array $data, string $role, int $sortOrder, ?int $parentTodoId = null): Todo
+    private function createTodo(TaskPlan $plan, array $data, string $role, int $sortOrder, ?int $parentTodoId = null, ?array $notification = null): Todo
     {
         $todo = $plan->todos()->make($this->todoData($data, $role, $sortOrder, $parentTodoId));
         $todo->user_id = $plan->user_id;
         $todo->save();
+        TodoNotificationPreferenceService::sync($todo, $notification);
 
         return $todo;
     }

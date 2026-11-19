@@ -9,6 +9,8 @@ use App\Http\Controllers\Api\V1\PaymentScheduleController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\TaskPlanController;
 use App\Http\Controllers\Api\V1\AnalysisSessionController;
+use App\Http\Controllers\Api\V1\NotificationSettingsController;
+use App\Http\Controllers\Api\V1\DeviceController;
 use App\Http\Middleware\ApiAuthenticate;
 use App\Http\Middleware\LoginRateLimit;
 use App\Http\Middleware\RequestId;
@@ -32,6 +34,11 @@ Route::prefix('v1')->middleware(RequestId::class)->group(function (): void {
     Route::middleware(ApiAuthenticate::class)->group(function (): void {
         Route::get('/me', [ProfileController::class, 'show'])->name('api.v1.profile.show');
         Route::patch('/me', [ProfileController::class, 'update'])->name('api.v1.profile.update');
+        Route::get('/me/notification-settings', [NotificationSettingsController::class, 'show'])->name('api.v1.notification-settings.show');
+        Route::patch('/me/notification-settings', [NotificationSettingsController::class, 'update'])->name('api.v1.notification-settings.update');
+        Route::post('/me/devices', [DeviceController::class, 'store'])->name('api.v1.devices.store');
+        Route::delete('/me/devices', [DeviceController::class, 'destroy'])->name('api.v1.devices.destroy');
+        Route::delete('/me/devices/{id}', [DeviceController::class, 'destroy'])->whereNumber('id')->name('api.v1.devices.destroy.id');
 
         Route::get('/dashboard', [DashboardController::class, 'show'])->name('api.v1.dashboard.show');
         Route::get('/dashboard/payments', [DashboardController::class, 'payments'])->name('api.v1.dashboard.payments');

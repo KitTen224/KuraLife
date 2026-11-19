@@ -2,8 +2,8 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 1.2
-date: 2026/11/06
+version: 1.3
+date: 2026/11/19
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 1.2 |
-| 作成日 | 2026/10/30 |
+| バージョン | 1.3 |
+| 作成日 | 2026/11/19 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -162,7 +162,8 @@ ToDo保存とInvoice image保存は別Lifecycleとする。Image保存Errorで�
 #### Notification delivery lifecycle（B5）
 
 - FCMをiOS/Android共通Gatewayとし、iOSではAPNs連携が必要。BackendはFCM HTTP v1へServer側の短命OAuth credentialで送信する。Service Account秘密鍵、Push token、Authorization headerはMobile bundle・API Response・Logに出さない。`@react-native-firebase/app`と`@react-native-firebase/messaging`はReact Native側の実装候補としてD2で承認済みだが、Native project/実機適合性は実装時に検証する。
-- 初回ToDo保存成功後にOS Permissionを要求する。Userが許可したDeviceだけ登録し、Token取得時・Refresh時・App復帰時にOwnerとPermissionを更新する。Logout、Account切替、Token無効判定では旧DeviceをRevokeする。同じTokenが別Userで登録された場合、旧Ownerの有効Deviceを無効化してから新Ownerへ関連付ける。Permission拒否・App setting OFFでもToDoを使える。
+- 手動ToDo、通常Candidate、ToDoを1件以上含むpartial Candidate、Task Planの保存成功後だけOS Permissionを要求する。failureまたはToDo 0件のpartialではPromptしない。Prompt済み状態はUser + Installation単位で保持し、後続saveではPromptなしでPermission/Token/Device状態を同期する。Permission/API失敗はsave/navigationをBlockせず、`undetermined`/`unavailable`はClient側に保持する。OS Permissionが`granted`/`provisional`のときだけPush tokenを付けてDeviceを登録し、`denied`はTokenなしで同期してBackendにRevokeさせる。Token取得時・Refresh時・App復帰時にOwnerとPermissionを更新する。Logout、Account切替、Token無効判定では旧DeviceをRevokeする。同じTokenが別Userで登録された場合、旧Ownerの有効Deviceを無効化してから新Ownerへ関連付ける。Permission拒否・App setting OFFでもToDoを使える。
+- `denied`の同期はTokenなしで行い、Backendは同じUser + Installationの有効DeviceをRevokeしてTokenを保持しない。`undetermined`/`unavailable`を`denied`として保存しない。
 - `due_at`がある未完了・未削除ToDoの3日前と1日前、`Asia/Tokyo`の09:00を`scheduled_at`としてUTC保存する。Schedulerはその時刻に有効なRule・App設定・OS Permission・Tokenを確認してDevice単位のDeliveryを作る。09:00後に新規作成または期限変更したToDoの当日分は遡ってPushせず、未来の予定だけ対象にする。`due_at`未確認、期限超過、Completed、Deletedでは作らない。過期はDashboard/ToDoの警告だけでPushしない。予定日を過ぎた通知は後日送らない。
 - 送信直前にToDoの状態/期限、Rule、App設定、Device Owner/Permission/Revocationを再確認する。期限変更、完了、削除、設定OFFまたはDevice無効化で未送信・Retry待ちのDeliveryを`cancelled`にする。新しい期限の未来の予定だけ再計算し、過去の09:00分を推測して再送しない。既にFCMに受理されたPushは取り消せない。
 - Delivery状態は`queued -> sending -> accepted`、明示的な一時Errorなら`retry_wait -> sending`（合計最大3試行）、恒久Errorなら`failed`、送信前に対象外なら`cancelled`、Timeoutなど受理結果が不明なら`unknown`とする。`accepted`はFCMの受理であり端末到達の証拠ではない。`unknown`とWorker異常終了後に残った`sending`は受理済みの可能性があるため自動再送しない。
@@ -272,3 +273,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 0.8 | 2026/11/06 | AnalysisSessionへPrivacy Review status/Masking metadataのTransient設計を追加し、Data lifecycleとAccess controlを`KRL-SEC-001`と同期。Detector、Block範囲、Retentionは`PROPOSED/TBD`。 |
 | 1.1 | 2026/11/12 | Product Owner承認のTaskPlan、Goal/Subtask relation、document/task importance、important note、source deadlineとatomic保存境界を追加。 |
 | 1.2 | 2026/11/12 | AIがstandaloneまたはGoal + Subtaskを選択できる可変Task model、Candidateの`sort_order`、User追加Subtaskのnullable source pageを反映。 |
+| 1.3 | 2026/11/19 | Challenge確認済みのNotification trigger対象、User+Installation一回Prompt、後続silent sync、failure/partial 0の非Prompt、非Block、deniedのTokenなしRevoke、undetermined/unavailableのClient保持を反映。FCM/APNs実送信の完了は宣言しない。 |

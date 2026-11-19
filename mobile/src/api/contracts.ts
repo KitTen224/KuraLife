@@ -5,6 +5,22 @@ export type UserSummary = {
   account_status: string;
 };
 
+export type NotificationPermissionStatus = 'granted' | 'provisional' | 'denied';
+
+export type NotificationSettings = {
+  app_notification_enabled: boolean;
+  lead_days: number[];
+  time: string;
+  timezone: string;
+};
+
+export type UserDevice = {
+  device_id: number;
+  platform: 'ios' | 'android';
+  os_permission_status: NotificationPermissionStatus;
+  revoked_at: string | null;
+};
+
 export type AuthPayload = {
   user: UserSummary;
   access_token: string;

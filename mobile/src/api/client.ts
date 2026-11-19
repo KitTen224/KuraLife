@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { AnalysisResult, AnalysisRetryResponse, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, Paginated, PaymentRecord, PaymentSchedule, TaskPlan, Todo, UserSummary } from './contracts';
+import type { AnalysisResult, AnalysisRetryResponse, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, NotificationPermissionStatus, NotificationSettings, Paginated, PaymentRecord, PaymentSchedule, TaskPlan, Todo, UserDevice, UserSummary } from './contracts';
 
 const configuredBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 const defaultHost = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
@@ -109,6 +109,18 @@ export const api = {
     get: (token: string) => request<{ user: UserSummary }>('/me', {}, token),
     update: (token: string, displayName: string | null) =>
       request<{ user: UserSummary }>('/me', { method: 'PATCH', ...json({ display_name: displayName }) }, token),
+  },
+  notifications: {
+    settings: {
+      get: (token: string) => request<{ notification_settings: NotificationSettings }>('/me/notification-settings', {}, token),
+      update: (token: string, appNotificationEnabled: boolean) =>
+        request<{ notification_settings: NotificationSettings }>('/me/notification-settings', { method: 'PATCH', ...json({ app_notification_enabled: appNotificationEnabled }) }, token),
+    },
+    devices: {
+      register: (token: string, body: { installation_key: string; platform: 'ios' | 'android'; os_permission_status: NotificationPermissionStatus; push_token?: string }) =>
+        request<{ device: UserDevice }>('/me/devices', { method: 'POST', ...json(body) }, token),
+      revoke: (token: string, deviceId: number) => request<null>(`/me/devices/${deviceId}`, { method: 'DELETE' }, token),
+    },
   },
   dashboard: {
     get: (token: string, billingMonth?: string) =>

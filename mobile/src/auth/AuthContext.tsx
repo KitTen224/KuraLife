@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, ApiError, userFacingError } from '../api/client';
 import type { UserSummary } from '../api/contracts';
 import { tokenStorage } from './tokenStorage';
+import { revokeCurrentDevice } from '../notifications/device';
 
 type AuthStatus = 'checking' | 'authenticated' | 'signed_out' | 'unavailable';
 
@@ -96,7 +97,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const signOut = useCallback(async () => {
     const currentToken = token;
     try {
-      if (currentToken) await api.auth.logout(currentToken);
+      if (currentToken) {
+        try { await revokeCurrentDevice(currentToken); } catch { /* Local sign-out must not depend on device revoke. */ }
+        await api.auth.logout(currentToken);
+      }
     } catch {
       // Local token removal is still required when the server is unreachable or the token is already revoked.
     } finally {

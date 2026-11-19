@@ -2,8 +2,8 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.18
-date: 2026/11/18
+version: 0.20
+date: 2026/11/19
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.18 |
-| 作成日 | 2026/10/30 |
+| バージョン | 0.20 |
+| 作成日 | 2026/11/19 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -125,6 +125,8 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-TODO-006` | `DELETE /todos/{id}` | ToDo削除 | `MOD-TODO-001` | Yes |
 | `API-TASK-PLAN-001` | `POST /task-plans` | 確認済みGoal + 選択Subtaskを一括保存 | `MOD-TODO-001` | Yes |
 | `API-TASK-PLAN-002` | `GET /task-plans/{id}` | Goal、Subtask、進捗を取得 | `MOD-TODO-001`、`SCR-TODO-001` | Yes |
+| `API-TODO-NOTIF-001` | `POST/PATCH /todos`、`PATCH /todos/{id}` | ToDoごとの通知opt-in/lead-day設定 | `MOD-TODO-001` | Yes |
+| `API-TASK-PLAN-NOTIF-001` | `POST /task-plans` | Goal/Subtaskへの通知combo設定一括適用 | `MOD-TODO-001` | Yes |
 | `API-PAY-001` | `PATCH /payment-records/{id}` | Payment recordを一件編集 | `SCR-HOME-001` | Yes |
 | `API-PAY-002` | `DELETE /payment-records/{id}` | Payment recordを一件削除 | `SCR-HOME-001` | Yes |
 | `API-PAY-003` | `GET /payment-schedules` | Ownerの定期支払Schedule一覧 | `SCR-PAY-001` | Yes |
@@ -137,7 +139,7 @@ TokenはMobileのSecure Storageに保存し、通常のAsyncStorageには保存�
 | `API-PROFILE-002` | `PATCH /me` | Profile更新 | `SCR-PROFILE-001` | Yes |
 | `API-NOTIF-001` | `GET /me/notification-settings` | Notification設定取得 | Profile | Yes |
 | `API-NOTIF-002` | `PATCH /me/notification-settings` | Notification設定更新 | Profile | Yes |
-| `API-NOTIF-003` | `POST /me/devices` | Push Token登録・Refresh・Permission同期 | Login後/ToDo初回保存後/App復帰 | Yes |
+| `API-NOTIF-003` | `POST /me/devices` | Push Token登録・Refresh・Permission同期 | Login後/ToDo保存成功後/App復帰 | Yes |
 | `API-NOTIF-004` | `DELETE /me/devices/{id}` | Logout/端末切替時にDevice Revoke | Logout/Account切替 | Yes |
 | `API-ACCOUNT-001` | `DELETE /me` | Account削除 | `MOD-AUTH-001` | Yes |
 
@@ -229,6 +231,14 @@ Saveは`201 Created`。`Idempotency-Key`によりNetwork Retryで二重保存し
 - `PATCH /api/v1/todos/{id}`：`title`、`action`、`due_at`、`amount`、`importance`を編集する。既存の`payment`編集を同時に送る場合は対象`payment_record_id`を必須にし、Owner/ToDo一致を確認して一件だけ更新する。複数Recordを月やCategoryで推測して選ばない。ToDoの`due_at`とPaymentの`due_at`は別Fieldであり、明示されない側を自動変更しない。ToDoの`due_at`を変えた場合だけ未送信ReminderをCancelし、新しい未来の予定を再計算する。
 - `POST /api/v1/todos/{id}/complete`：Userの完了記録を保存し、未送信/Retry待ちNotificationをCancelする。紐付くPayment recordがあれば同じTransactionで`payment_state=paid_by_user`、`paid_at=completed_at`へ更新する。Payment recordがないToDoにはPaymentを推測作成しない。
 - `DELETE /api/v1/todos/{id}`：Confirm後にSoft Deleteする。同じDB Transactionで紐付くPayment recordの`todo_id`を`NULL`にし、Record履歴は保持する。関連Invoice imageは既存Policyに従って削除し、以後新しいView URLを発行しない。未送信/Retry待ちNotificationもCancelする。FKのON DELETE SET NULLだけに依存しない。
+
+#### API-TODO-NOTIF-001 - 002 - ToDoごとの通知設定
+
+`POST /api/v1/todos`、`PATCH /api/v1/todos/{id}`およびToDo/Task PlanのResponseは、任意の`notification` objectを扱う。`notification.enabled=true`の時だけToDo単位でopt-inし、`lead_days`は`[1,3,7]`から最大2件を選ぶ。省略時の既定値は`[3,1]`だが、通知は有効化しない。`enabled=false`は既存のToDo設定を無効化し、ProfileのApp settingを変更しない。
+
+Responseの`notification`は`enabled`、`lead_days`、`time: "09:00"`、`timezone: "Asia/Tokyo"`を返す。`due_at=null`のToDoには通知予定を作成しない。Task Planの`POST /api/v1/task-plans`で同じ`notification` objectを受けた場合、保存されるGoalと選択Subtaskの全ToDoへ同じ設定を同一Transactionで適用する。保存後は`PATCH /todos/{id}`で各ToDoを個別変更できる。App settingは引き続きMaster switchであり、このToDo設定を代用しない。
+
+期限変更、完了、削除時は未送信/Retry待ちDeliveryのCancelと未来予定の再計算を起動する契約Hookを持つ。Stage 7-AではDelivery生成・Scheduler・FCM送信は実装せず、09:00後の当日分を遡及しない規則も維持する。
 
 ### 6.3 AI解析・Gemini API
 
@@ -338,12 +348,14 @@ Quality `NG`、Production quota超過、Providerへ送信する前のValidation 
 
 `GET/PATCH /api/v1/me/notification-settings`
 
-`GET`は`app_notification_enabled`、有効Ruleの`lead_days: [3,1]`と09:00 `Asia/Tokyo`の表示情報を返す。現在端末のOS PermissionはMobileがOSから読み取り、ServerのApp設定と別表示する。`PATCH`はOwnerの`app_notification_enabled`だけをBooleanで更新し、成功後は未送信/Retry待ちDeliveryを再評価する。OFFならCancel、ONなら未来の予定だけ対象にする。MVPではRule日数をこのAPIから編集しない。初期App設定はONだが、OS PermissionとTokenがない間は送信しない。最初のToDo保存成功後にPermissionを要求し、拒否されてもToDoをBlockしない。
+`GET`は`app_notification_enabled`、有効Ruleの`lead_days: [3,1]`と09:00 `Asia/Tokyo`の表示情報を返す。現在端末のOS PermissionはMobileがOSから読み取り、ServerのApp設定と別表示する。`PATCH`はOwnerの`app_notification_enabled`だけをBooleanで更新し、成功後は未送信/Retry待ちDeliveryを再評価する。OFFならCancel、ONなら未来の予定だけ対象にする。MVPではRule日数をこのAPIから編集しない。初期App設定はONだが、OS PermissionとTokenがない間は送信しない。App settingはToDoのopt-in設定とは別のMaster switchである。
+
+保存成功後のMobile triggerは、手動ToDo、通常Candidate、ToDoを1件以上含むpartial Candidate、またはTask Planに限定する。failureとToDo 0件のpartialではPermission Promptを行わない。Promptの既実施状態はUser + Installation単位で保持し、後続saveはPromptなしでPermission/Token/Device状態を同期する。Permission取得、Token取得、Device APIの失敗は、成功済みのsaveまたはnavigationをBlockしない。`undetermined`/`unavailable`はClient側で保持し、`denied`として送信しない。
 
 #### API-NOTIF-003 / 004 - Device token lifecycle
 
-- `POST /api/v1/me/devices`：認証済みUserが`installation_key`（端末InstallationごとのRandom ID）、`platform: ios|android`、`os_permission_status: granted|provisional|denied`、許可時の`push_token`を送る。`granted/provisional`にはTokenが必須。Serverは`installation_key`をHash化し、Tokenを暗号化保存、比較用にKeyed HMACを保存する。User + InstallationでUpsertして`device_id`を返し、Token Refresh/App復帰時に`token_updated_at`とPermissionを更新する。TokenをResponse/Logへ返さない。
-- `denied`の場合は同じUser/Installationの有効DeviceをRevokeし、Tokenを保持しない。別Userが同じTokenを登録した場合は旧Ownerの有効Deviceを先にRevokeする。Token/Installationが不正なら`422 VALIDATION_ERROR`。MobileはLogout/Account切替前に`DELETE /api/v1/me/devices/{id}`を呼び、SDK側の登録も無効化する。ServerはOwner IDのみRevokeして`204`を返す。他Userまたは存在しないIDは`404 RESOURCE_NOT_FOUND`。Network ErrorでServer Revokeが未確認ならSuccessと推測せず、次回同期時に再試行する。現在のSDK VersionでToken APIかInstallation ID APIのどちらを使うかはNative実装時に確認する。
+- `POST /api/v1/me/devices`：認証済みUserが`installation_key`（端末InstallationごとのRandom ID）、`platform: ios|android`、`os_permission_status: granted|provisional|denied`、許可時の`push_token`を送る。`granted/provisional`にはTokenが必須。`denied`は`push_token`を送らず、Serverは同じUser + Installationの有効DeviceをRevokeし、Tokenを保持しない。Serverは`installation_key`をHash化し、Tokenを暗号化保存、比較用にKeyed HMACを保存する。User + InstallationでUpsertして`device_id`を返し、Token Refresh/App復帰時に`token_updated_at`とPermissionを更新する。TokenをResponse/Logへ返さない。
+- 別Userが同じTokenを登録した場合は旧Ownerの有効Deviceを先にRevokeする。Token/Installationが不正なら`422 VALIDATION_ERROR`。MobileはLogout/Account切替前に`DELETE /api/v1/me/devices/{id}`を呼び、SDK側の登録も無効化する。ServerはOwner IDのみRevokeして`204`を返す。他Userまたは存在しないIDは`404 RESOURCE_NOT_FOUND`。Network ErrorでServer Revokeが未確認ならSuccessと推測せず、次回同期時に再試行する。現在のSDK VersionでToken APIかInstallation ID APIのどちらを使うかはNative実装時に確認する。
 - iOSはAPNs連携、Android API 33以降は`POST_NOTIFICATIONS`を考慮する。`@react-native-firebase/app`と`@react-native-firebase/messaging`のNative設定と実機疎通はImplementation gateで検証する。Permission拒否/取消はToDo管理を止めず、ProfileにはOS状態とApp設定を別々に示す。
 
 #### JOB-NOTIF-001 / 002 - 期限通知の生成・FCM送信
@@ -485,3 +497,5 @@ changing the MVP boundary:
 | 0.16 | 2026/11/17 | Payment recordにSchedule linkを追加し、ScheduleのOccurrence、Bills Check、Payment history、支払いToDo完了を同じRecordで同期。 |
 | 0.17 | 2026/11/18 | Stage 6 P2D-A: AI Candidateの`payment_detected`、Payment factsの保存、standalone/Task Planのatomic Payment record作成とIdempotency規則を追加。 |
 | 0.18 | 2026/11/18 | Stage 6 P2D-B: Billsの未Link Payment提案から、明示的Save後にSchedule作成→元Record Linkを行う二段階処理と非破壊Link失敗を追加。 |
+| 0.19 | 2026/11/18 | Stage 7 Batch 7-A: ToDo単位のopt-in通知設定、Task Plan combo一括適用、`[1,3,7]`から最大2件のlead-day validation、通知summaryおよび期限変更/完了/削除Hookを追加。Scheduler/Provider deliveryは未実装。 |
+| 0.20 | 2026/11/19 | Challenge確認済みの保存成功後trigger、User+Installation一回Promptと後続silent sync、failure/partial 0の非Prompt、Permission/API非Block、Permission状態のClient保持およびdeniedのTokenなしRevokeを反映。FCM/APNs実送信の完了は宣言しない。 |

@@ -10,6 +10,7 @@ import type { RootStackParamList } from '../navigation/types';
 import { Card, Field, IconButton, PrimaryButton, SecondaryButton, StateMessage } from '../components/Ui';
 import { formatDate } from '../utils/format';
 import { colors, styles } from '../theme';
+import { syncAfterFirstTodoSave } from '../notifications/device';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CandidateReview' | 'ProposedTaskCombo'>;
 
@@ -84,7 +85,7 @@ function StandaloneCandidateCard({ candidate, selected, saved, onToggle }: { can
 }
 
 export function CandidateReviewScreen({ navigation }: Props) {
-  const { token, signOut } = useAuth();
+  const { token, user, signOut } = useAuth();
   const { result, analysisSessionId, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset } = useDocumentFlow();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string>();
@@ -161,16 +162,29 @@ export function CandidateReviewScreen({ navigation }: Props) {
       if (standalone.length === 0) { setError('Select at least one action candidate before saving.'); return; }
       setSaving(true);
       setError(undefined);
+      let savedAny = false;
+      let notificationSyncStarted = false;
+      const syncIfSaved = () => {
+        if (savedAny && !notificationSyncStarted && user?.user_id) {
+          notificationSyncStarted = true;
+          void syncAfterFirstTodoSave(token, user.user_id);
+        }
+      };
       try {
         for (const candidate of standalone) {
           await api.todos.create(token, { title: candidate.title, action: candidate.action, important_note: candidate.important_note, category_code: candidate.category_code, importance_code: candidate.importance_code, due_at: candidate.due_at, source_page_no: candidate.source_page_no, amount_minor: candidate.amount_minor, currency_code: candidate.currency_code, billing_month: candidate.billing_month, payment_detected: candidate.payment_detected }, `stage6-${candidate.candidate_key}`);
+          savedAny = true;
         }
+        syncIfSaved();
         await purgeTransientAnalysis();
         markCandidatesSaved(standalone.map((candidate) => candidate.candidate_key));
         leaveHome();
       } catch (reason) {
         if (reason instanceof ApiError && reason.status === 401) await signOut();
-        else setError(userFacingError(reason));
+        else {
+          syncIfSaved();
+          setError(userFacingError(reason));
+        }
       } finally { setSaving(false); }
       return;
     }
@@ -217,6 +231,7 @@ export function CandidateReviewScreen({ navigation }: Props) {
           };
         }),
       }, idempotencyKey.current);
+      if (user?.user_id) void syncAfterFirstTodoSave(token, user.user_id);
       await purgeTransientAnalysis();
       markCandidatesSaved(taskPlanKeys);
       leaveHome();

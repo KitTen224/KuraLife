@@ -2,7 +2,7 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 1.10
+version: 1.11
 date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 1.10 |
+| バージョン | 1.11 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -359,6 +359,7 @@ status: Draft - implementation reference
 | `notificationSettingSwitch` | Switch | App Notification setting | ○ |
 | `notificationSchedule` | Text | 期限3日前 / 1日前、09:00 JST。期限超過後の追加Pushなし | — |
 | `notificationEffectiveState` | Text | App OFF / OS拒否 / Token未登録 / 送信対象。FCM受理を端末到達と表示しない | — |
+| `todoNotificationSetting` | Form | ToDoごとの通知opt-in。lead-dayは`[1,3,7]`から最大2件、既定値は`[3,1]`、09:00 JST固定。Task Plan保存時はGoal/Subtaskへ一括適用し、保存後は個別編集可能 | ○ |
 | `profileSaveButton` | Button | Setting保存 | — |
 | `deleteAccountButton` | Button | `MOD-AUTH-001`を開く | — |
 
@@ -489,3 +490,4 @@ status: Draft - implementation reference
 | 1.8 | 2026/11/17 | Bills上部のPayment history、Scheduleと同一Occurrenceの表示、Bills Checkと支払いToDo完了の同期を追加。 |
 | 1.9 | 2026/11/18 | Stage 6 P2D-A: Candidate reviewにPayment detected情報と保存後のPayment history連携を表示。Recurring Scheduleは作成しない。 |
 | 1.10 | 2026/11/18 | Stage 6 P2D-B: Billsの未Link Payment提案、明示的Save後の二段階Schedule/Record Link、Link失敗時の非破壊Errorを追加。 |
+| 1.11 | 2026/11/18 | Stage 7 Batch 7-A: Task Plan combo通知設定、保存後のToDo個別通知編集、既定`[3,1]`・選択肢`[1,3,7]`・09:00 JST表示を追加。App settingはMaster switchとして分離。 |

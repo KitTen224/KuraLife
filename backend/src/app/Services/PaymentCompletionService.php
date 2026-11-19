@@ -4,10 +4,15 @@ namespace App\Services;
 
 use App\Models\PaymentRecord;
 use App\Models\Todo;
+use App\Support\NotificationDeliveryService;
 use Carbon\CarbonImmutable;
 
 final class PaymentCompletionService
 {
+    public function __construct(private readonly NotificationDeliveryService $deliveries)
+    {
+    }
+
     public function completeTodo(Todo $todo, int $userId): void
     {
         $completedAt = now('Asia/Tokyo');
@@ -61,6 +66,7 @@ final class PaymentCompletionService
             'status_code' => 'completed',
             'completed_at' => $completedAt,
         ]);
+        $this->deliveries->cancelForTodo((int) $todo->getKey());
         $todo->events()->create([
             'user_id' => $userId,
             'event_type' => 'completed',

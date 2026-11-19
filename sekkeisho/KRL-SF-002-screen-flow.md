@@ -2,8 +2,8 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 2.2
-date: 2026/11/18
+version: 2.4
+date: 2026/11/19
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 2.2 |
-| 作成日 | 2026/10/30 |
+| バージョン | 2.4 |
+| 作成日 | 2026/11/19 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -337,9 +337,11 @@ graph LR
 | タイミング | 動作 |
 |---|---|
 | Profileを開く | OS PermissionとApp settingを分け、MVP固定の3日前/1日前・09:00 JSTと有効/無効の理由を表示する。日数別Toggleは作らない。 |
-| 最初のToDo保存後 | Notification Permissionを要求する。許可時はFCM登録を`API-NOTIF-003`で同期する。主要FlowはBlockしない。 |
-| Permission拒否/取消 | Device登録をRevokeし、ToDo保存、完了、履歴確認は利用できる。ProfileにOS設定への案内を出す。 |
+| ToDo保存成功後 | 手動ToDo、通常Candidate、またはToDoを1件以上含むpartial Candidate、Task Planの保存成功後だけ対象にする。failureまたはToDo 0件のpartialはPromptしない。User + Installation単位でPromptは一度だけ行い、以後の保存ではPromptせずPermission/Token状態をバックグラウンド同期する。 |
+| Permission/API失敗 | Permission、Token取得、Device APIのErrorは保存・画面遷移をBlockしない。`undetermined`/`unavailable`はClient側に保持し、`denied`と偽装しない。 |
+| Permission拒否/取消 | `denied`はTokenなしでDeviceを登録してBackendにRevokeさせ、ToDo保存、完了、履歴確認は利用できる。ProfileにOS設定への案内を出す。 |
 | App setting OFF/ON | OFFは`API-NOTIF-002`で未送信/Retry待ちをCancel。ONはOS Permission/Tokenが有効な場合だけ未来の予定を対象とする。 |
+| ToDo/Task Plan notification | Task Plan combo保存時はGoalと選択Subtaskへ同じopt-in設定を適用する。保存後はToDoごとに独立編集できる。既定lead-dayは`[3,1]`、選択肢は`[1,3,7]`から最大2件、送信時刻は09:00 JST固定。Profile App settingはMaster switchとして別管理する。 |
 | ToDo期限変更・完了・削除 | 未送信/Retry待ちをCancelし、期限変更だけ新期限の未来の3日前/1日前を再計算する。FCM受理済みPushは取消不能。 |
 | 09:00 JSTの予定日 | 未完了・期限あり・App/OS許可・有効DeviceだけをDevice別に送る。一時Errorは同日最大3試行。過期ToDoにはPushしない。 |
 | Pushを開く | `todo_id`から最新状態を取得し、有効ToDoなら`MOD-TODO-001`を開く。削除済み/権限なしなら`SCR-HOME-001`に戻して現在状態を表示する。 |
@@ -459,3 +461,5 @@ graph LR
 | 2.0 | 2026/11/17 | Bills上部のPayment historyとScheduleのOccurrenceを同一`payment_record`で統合し、Bills Checkと支払いToDo完了を相互同期する契約を追加。 |
 | 2.1 | 2026/11/18 | Stage 6 P2D-A: AI Candidate保存時のPayment history連携、false時の非作成、Task Plan atomic/idempotent保存を反映。 |
 | 2.2 | 2026/11/18 | Stage 6 P2D-B: 未Link PaymentのBills提案、明示的なSave後のSchedule作成と元Record Link、Link失敗時の非破壊Errorを追加。 |
+| 2.3 | 2026/11/18 | Stage 7 Batch 7-A: Task Plan comboの通知設定一括適用と保存後のToDo個別編集、Profile Master switchとの分離を追加。 |
+| 2.4 | 2026/11/19 | Challenge確認済みの保存成功後Notification trigger（manual ToDo、通常/partial Candidate、Task Plan）、User+Installation一回Prompt、後続saveのsilent sync、failure/partial 0の非Prompt、Permission/API非Block、deniedのTokenなしRevokeおよびundetermined/unavailableのClient保持を反映。FCM/APNs実機送信の実装完了は宣言しない。 |

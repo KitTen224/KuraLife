@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext';
 import { Card, Field, LoadingState, PrimaryButton, SecondaryButton, StateMessage } from '../components/Ui';
 import { formatDate } from '../utils/format';
 import { colors, styles } from '../theme';
+import { syncAfterFirstTodoSave } from '../notifications/device';
 
 type TodoView = 'all' | 'overdue' | 'due_soon' | 'completed';
 
@@ -19,7 +20,7 @@ function priorityRank(todo: Todo) {
 }
 
 export function TodoScreen() {
-  const { token, signOut } = useAuth();
+  const { token, user, signOut } = useAuth();
   const [view, setView] = useState<TodoView>('all');
   const [todos, setTodos] = useState<Todo[]>([]);
   const [showCreate, setShowCreate] = useState(false);
@@ -57,6 +58,7 @@ export function TodoScreen() {
     setError(undefined);
     try {
       await api.todos.create(token, { title: title.trim(), due_at: dueAt || null });
+      if (user?.user_id) void syncAfterFirstTodoSave(token, user.user_id);
       setTitle(''); setDueAt(''); setShowCreate(false); await load(true);
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 401) await signOut(); else setError(userFacingError(reason));

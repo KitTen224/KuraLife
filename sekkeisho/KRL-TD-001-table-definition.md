@@ -2,7 +2,7 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 1.5
+version: 1.6
 date: 2026/11/18
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
@@ -16,7 +16,7 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 1.5 |
+| バージョン | 1.6 |
 | 作成日 | 2026/10/30 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
@@ -121,6 +121,7 @@ Raw image、Raw prompt、Provider responseを長期保存しない。Cancel、Lo
 |---|---|---|
 | `task_plans` | `id`, `user_id`, `title varchar(200)`, `document_type_code`, `document_importance_code`, `due_at date nullable`, `status_code`, `created_from`, `idempotency_key varchar(128) nullable`, `deleted_at`, timestamps | FK User/Importance。UNIQUE `(user_id, idempotency_key)`。Statusは`open/completed/deleted`。Raw image/original textなし。 |
 | `todos` | `id uuid`, `user_id`, `task_plan_id nullable`, `parent_todo_id nullable`, `role`, `sort_order`, `source_page_no nullable`, `title varchar(200)`, `action text`, `important_note text nullable`, `category_code`, `importance_code`, `due_at date nullable`, `amount_minor`, `currency_code`, `status_code`, `completed_at`, `created_from`, `deleted_at`, timestamps | FK User/TaskPlan/self/Category/Importance。Roleは`standalone/goal/subtask`。GoalはPlan root、SubtaskはGoal child。Statusは`open/completed/deleted`。 |
+| `todo_notification_rules` | `id`, `todo_id`, `lead_days smallint`, `enabled boolean DEFAULT true`, timestamps | FK ToDo CASCADE。UNIQUE `(todo_id, lead_days)`。`lead_days IN (1,3,7)`。有効行がToDoのopt-in設定を表し、ProfileのApp settingとは別管理。 |
 | `payment_records` | `id uuid`, `user_id`, `todo_id uuid NULL`, `payment_schedule_id integer NULL`, `record_title NOT NULL`, `category_code NOT NULL`, `billing_month date NULL`, `issued_at date NULL`, `due_at date NULL`, `paid_at date NULL`, `payment_state NOT NULL`, `amount_minor integer NULL`, `currency_code`, timestamps | FK User CASCADE、ToDo/PaymentSchedule ON DELETE SET NULL。Stateは`unpaid/paid_by_user/unconfirmed`。月・種類のUniqueは禁止。Scheduleに紐付くRecordはBillsの同じOccurrenceとして表示する。Userが個別削除した場合はこの行だけHard Delete。 |
 | `invoice_images` | `id uuid`, `user_id`, `todo_id`, `payment_record_id uuid NULL`, `storage_key`, `status`, `content_type`, `byte_size`, `checksum`, `uploaded_at`, `deleted_at`, timestamps | FK User/ToDo、PaymentRecord ON DELETE SET NULL。Storage key UNIQUE。Statusは`pending/saved/failed/deleted`。ImageとRecordのOwner/ToDo一致はBackendで検証。 |
 | `todo_events` | `id uuid`, `todo_id`, `user_id`, `event_type`, `event_at`, `metadata jsonb`, `created_at` | FK User/ToDo。Append-only。 |
@@ -147,7 +148,7 @@ ToDoの通常Deleteは`deleted_at`を使用する。Invoice imageはUserが保�
 ```text
 users
  ├─ user_profiles / user_devices / notification_settings / notification_rules
- ├─ todos ──< invoice_images / todo_events / notification_deliveries
+ ├─ todos ──< invoice_images / todo_events / notification_deliveries / todo_notification_rules
  ├─ task_plans ──< todos（goal ──< subtask）
  ├─ payment_schedules ──< payment_records (payment_schedule_id nullable, todo_id nullable) ──< invoice_images (payment_record_id nullable)
  ├─ ai_usage_daily ─< ai_usage_events
@@ -172,6 +173,7 @@ users
 | `invoice_images` | `payment_record_id`が非NULLかつ`status='saved'`かつ`deleted_at IS NULL`の場合だけPartial unique | MVPで1 Recordに有効な保存済み画像を最大1件にする |
 | `user_devices` | Partial UNIQUE `push_token_hash` WHERE `revoked_at IS NULL`、CHECK `platform IN ('ios','android')`、Permissionは`unknown/granted/provisional/denied` | 同じTokenの有効Ownerを一人に限定し、iOSの暫定許可を区別する |
 | `notification_deliveries` | UNIQUE `(todo_id, rule_id, scheduled_at, device_id)`、Index `(status, next_attempt_at)`、CHECK `status IN ('queued','sending','retry_wait','accepted','failed','cancelled','unknown')`、`attempt_count BETWEEN 0 AND 3` | DeviceごとのIdempotency、RetryとCancelの追跡。`scheduled_at`は09:00 JSTをUTC保存 |
+| `todo_notification_rules` | UNIQUE `(todo_id, lead_days)`、CHECK `lead_days IN (1,3,7)`、Index `(todo_id, enabled, lead_days)` | ToDoごとのopt-inと最大2件のlead-dayを明示的に保存する。予定生成・Cancel・再計算の入力となる。 |
 | `ai_usage_daily` | PK `user_id + jst_date` | Daily quota |
 
 `payment_records`には`user_id + billing_month + category_code`のUniqueを作らない。同月・同種類の複数Recordを許可する。
@@ -275,3 +277,4 @@ The local migration order adds `payment_schedules` after the master `categories`
 | 1.3 | 2026/11/17 | Billsの定期支払管理用`payment_schedules`、Owner isolation、月初日範囲制約、Payment recordと独立した削除Lifecycleを追加。 |
 | 1.4 | 2026/11/17 | `payment_records.payment_schedule_id`を追加し、Scheduleの月Occurrence、Payment history、関連ToDo完了を一つのRecordへ統合。 |
 | 1.5 | 2026/11/18 | Stage 6 P2D-A: transient `analysis_candidates.payment_detected` とAI Candidate保存時のPayment record作成規則を追加。 |
+| 1.6 | 2026/11/18 | Stage 7 Batch 7-A: ToDoごとの明示的な`todo_notification_rules`、offset制約、Task Plan combo適用およびApp setting分離を追加。 |
