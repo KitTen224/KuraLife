@@ -254,6 +254,14 @@ Không nhảy sang physical database trước khi logical data model được du
 
 ## 8. Mẫu báo cáo ngắn ở cuối task
 
+## 9. Vòng đời Agent Worktree
+
+- Khi một task trong Agent Worktree đã hoàn tất hoặc bị thay thế, hãy xóa worktree ngay khi đã xác nhận mọi thay đổi cần giữ được chuyển vào checkout đích hoặc được lưu trong hồ sơ/backup cần thiết.
+- Trước khi xóa, kiểm tra trạng thái Git, trạng thái coordinator, các diff chưa được chuyển và mọi symlink/junction bên trong worktree. Không để lệnh gỡ worktree xóa theo target dùng chung như `node_modules`; hãy bảo toàn target và chỉ gỡ link sau khi đã xác nhận đường dẫn thật.
+- Không xóa worktree đang hoạt động hoặc chứa thay đổi duy nhất chưa được bảo lưu.
+- Chỉ dùng `git worktree remove --force` sau khi đã xác nhận rõ các thay đổi còn lại có thể bỏ; sau khi xóa, kiểm tra lại `git worktree list` và prune metadata lỗi thời khi cần.
+- Không giữ worktree đã hoàn tất chỉ để lưu lịch sử; handoff, review record và backup cần thiết là hồ sơ lâu dài.
+
 ```text
 Kết quả: [đã hoàn thành / đang chờ quyết định / bị chặn]
 

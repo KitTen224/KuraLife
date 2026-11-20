@@ -16,6 +16,8 @@ import { ProfileScreen } from '../screens/ProfileScreen';
 import { RegisterScreen } from '../screens/auth/RegisterScreen';
 import { TodoScreen } from '../screens/TodoScreen';
 import { PaymentsScreen } from '../screens/PaymentsScreen';
+import { UsagePolicyScreen } from '../screens/UsagePolicyScreen';
+import { useUiLanguage } from '../localization/UiLanguageContext';
 import type { MainTabParamList, RootStackParamList } from './types';
 
 type AuthStackParamList = { Login: undefined; Register: undefined };
@@ -25,7 +27,8 @@ const MainTabs = createBottomTabNavigator<MainTabParamList>();
 const RootStack = createNativeStackNavigator<RootStackParamList>();
 
 function MainTabsNavigator() {
-  return <MainTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary, tabBarLabelStyle: { fontWeight: '600' } }}><MainTabs.Screen name="Home" component={DashboardScreen} /><MainTabs.Screen name="ToDo" component={TodoScreen} /><MainTabs.Screen name="Payments" component={PaymentsScreen} options={{ title: 'Bills' }} /><MainTabs.Screen name="Profile" component={ProfileScreen} /></MainTabs.Navigator>;
+  const { t } = useUiLanguage();
+  return <MainTabs.Navigator screenOptions={{ headerShown: false, tabBarActiveTintColor: colors.primary, tabBarLabelStyle: { fontWeight: '600' } }}><MainTabs.Screen name="Home" component={DashboardScreen} options={{ title: t('home'), tabBarLabel: t('home') }} /><MainTabs.Screen name="ToDo" component={TodoScreen} options={{ title: t('todoTab'), tabBarLabel: t('todoTab') }} /><MainTabs.Screen name="Payments" component={PaymentsScreen} options={{ title: t('bills'), tabBarLabel: t('bills') }} /><MainTabs.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile'), tabBarLabel: t('profile') }} /></MainTabs.Navigator>;
 }
 function SessionUnavailable() {
   const { error, retrySession, signOut } = useAuth();
@@ -33,7 +36,7 @@ function SessionUnavailable() {
 }
 
 function AuthenticatedApp() {
-  return <DocumentFlowProvider><RootStack.Navigator screenOptions={{ headerShown: false }}><RootStack.Screen name="MainTabs" component={MainTabsNavigator} /><RootStack.Screen name="DocumentPreparation" component={DocumentPreparationScreen} /><RootStack.Screen name="DocumentReview" component={DocumentReviewScreen} /><RootStack.Screen name="MockAiReview" component={MockAiReviewScreen} /><RootStack.Screen name="MockAiResult" component={MockAiResultScreen} /><RootStack.Screen name="ProposedTaskCombo" component={CandidateReviewScreen} /><RootStack.Screen name="CandidateReview" component={CandidateReviewScreen} /></RootStack.Navigator></DocumentFlowProvider>;
+  return <DocumentFlowProvider><RootStack.Navigator screenOptions={{ headerShown: false }}><RootStack.Screen name="MainTabs" component={MainTabsNavigator} /><RootStack.Screen name="DocumentPreparation" component={DocumentPreparationScreen} /><RootStack.Screen name="DocumentReview" component={DocumentReviewScreen} /><RootStack.Screen name="MockAiReview" component={MockAiReviewScreen} /><RootStack.Screen name="MockAiResult" component={MockAiResultScreen} /><RootStack.Screen name="ProposedTaskCombo" component={CandidateReviewScreen} /><RootStack.Screen name="CandidateReview" component={CandidateReviewScreen} /><RootStack.Screen name="UsagePolicy" component={UsagePolicyScreen} /></RootStack.Navigator></DocumentFlowProvider>;
 }
 
 export function AppNavigator() {

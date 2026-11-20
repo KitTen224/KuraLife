@@ -1,5 +1,5 @@
 import { Platform } from 'react-native';
-import type { AnalysisResult, AnalysisRetryResponse, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, NotificationPermissionStatus, NotificationSettings, Paginated, PaymentRecord, PaymentSchedule, TaskPlan, Todo, UserDevice, UserSummary } from './contracts';
+import type { AnalysisResult, AnalysisRetryResponse, AnalysisSessionResponse, AnalysisUploadResponse, AuthPayload, Dashboard, NotificationPermissionStatus, NotificationSettings, Paginated, PaymentRecord, PaymentSchedule, TaskPlan, Todo, TodoNotificationInput, UserDevice, UserSummary } from './contracts';
 
 const configuredBaseUrl = process.env.EXPO_PUBLIC_API_BASE_URL?.trim();
 const defaultHost = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
@@ -95,6 +95,12 @@ async function request<T>(path: string, options: RequestInit = {}, token?: strin
 }
 
 const json = (body: unknown): RequestInit => ({ body: JSON.stringify(body) });
+const PAYMENT_RECORDS_PAGE_SIZE = 20;
+const listPaymentRecords = (token: string, page = 1) => request<{ payment_records: PaymentRecord[] }>(
+  `/payment-records?per_page=${PAYMENT_RECORDS_PAGE_SIZE}${page > 1 ? `&page=${page}` : ''}`,
+  {},
+  token,
+);
 
 export const api = {
   auth: {
@@ -107,8 +113,8 @@ export const api = {
   },
   profile: {
     get: (token: string) => request<{ user: UserSummary }>('/me', {}, token),
-    update: (token: string, displayName: string | null) =>
-      request<{ user: UserSummary }>('/me', { method: 'PATCH', ...json({ display_name: displayName }) }, token),
+    update: (token: string, changes: { display_name?: string | null; ui_language?: import('../localization/types').UiLanguagePreference }) =>
+      request<{ user: UserSummary }>('/me', { method: 'PATCH', ...json(changes) }, token),
   },
   notifications: {
     settings: {
@@ -129,7 +135,23 @@ export const api = {
       request<{ payment_records: PaymentRecord[] }>('/dashboard/payments?billing_month='+encodeURIComponent(billingMonth), {}, token),
   },
   paymentRecords: {
-    list: (token: string) => request<{ payment_records: PaymentRecord[] }>('/payment-records?per_page=20', {}, token),
+    list: listPaymentRecords,
+    listAll: async (token: string) => {
+      const paymentRecords: PaymentRecord[] = [];
+      const seenIds = new Set<number>();
+      let page = 1;
+      let pageRecords: PaymentRecord[];
+      do {
+        ({ payment_records: pageRecords } = await listPaymentRecords(token, page));
+        if (pageRecords.some((record) => seenIds.has(record.payment_record_id))) {
+          throw new Error('Payment record pagination repeated a page.');
+        }
+        pageRecords.forEach((record) => seenIds.add(record.payment_record_id));
+        paymentRecords.push(...pageRecords);
+        page += 1;
+      } while (pageRecords.length === PAYMENT_RECORDS_PAGE_SIZE);
+      return { payment_records: paymentRecords };
+    },
     create: (token: string, body: { record_title: string; category_code: string; billing_month: string; payment_state: PaymentRecord['payment_state']; paid_at?: string | null; payment_schedule_id?: number | null; todo_id?: number | null }) =>
       request<{ payment_record: PaymentRecord }>('/payment-records', { method: 'POST', ...json(body) }, token),
     update: (token: string, id: number, body: { record_title?: string; due_at?: string | null; payment_state?: PaymentRecord['payment_state']; paid_at?: string | null; payment_schedule_id?: number | null }) =>
@@ -147,9 +169,9 @@ export const api = {
   todos: {
     list: (token: string, view: 'all' | 'overdue' | 'due_soon' | 'completed' = 'all', sort: 'due_at_asc' | 'importance_desc' | 'created_at_desc' = 'due_at_asc') =>
       request<{ todos: Todo[] }>(`/todos?view=${view}&sort=${sort}`, {}, token),
-    create: (token: string, body: { title: string; action?: string | null; important_note?: string | null; category_code?: string; importance_code?: string; due_at?: string | null; source_page_no?: number | null; amount_minor?: number | null; currency_code?: string | null; billing_month?: string | null; payment_detected?: boolean }, idempotencyKey?: string) =>
+    create: (token: string, body: { title: string; action?: string | null; important_note?: string | null; category_code?: string; importance_code?: string; due_at?: string | null; source_page_no?: number | null; amount_minor?: number | null; currency_code?: string | null; billing_month?: string | null; payment_detected?: boolean; notification?: TodoNotificationInput }, idempotencyKey?: string) =>
       request<{ todo: Todo }>('/todos', { method: 'POST', headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined, ...json(body) }, token),
-    update: (token: string, id: number, body: { title?: string; due_at?: string | null }) =>
+    update: (token: string, id: number, body: { title?: string; due_at?: string | null; notification?: TodoNotificationInput }) =>
       request<{ todo: Todo }>(`/todos/${id}`, { method: 'PATCH', ...json(body) }, token),
     complete: (token: string, id: number) => request<{ todo: Todo }>(`/todos/${id}/complete`, { method: 'POST' }, token),
     delete: (token: string, id: number) => request<{ deleted: boolean }>(`/todos/${id}`, { method: 'DELETE' }, token),
@@ -160,6 +182,7 @@ export const api = {
       document_type_code: string;
       document_importance_code: string;
       due_at: string | null;
+      notification?: TodoNotificationInput;
       goal: {
         title: string;
         action: string;

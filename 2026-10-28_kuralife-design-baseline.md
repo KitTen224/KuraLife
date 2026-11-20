@@ -2,7 +2,7 @@
 date: 2026-10-28
 category: analysis
 tags: [kuralife, sekkei, design-documents, react-native, laravel, supabase, postgresql, aws, cloudformation, ec2]
-last_updated: 2026-10-28
+last_updated: 2026-11-20
 confidence: high
 related_skills: [knowledge-capture.md, spreadsheets/SKILL.md, presentations/SKILL.md]
 ---
@@ -219,7 +219,7 @@ Các quyết định giao diện đã chốt cho bản nháp hiện tại:
 
 - `CONFIRMED`: `SCR-DOC-001` (chụp giấy tờ) và `SCR-DOC-002` (xem lại/kiểm tra ảnh) là hai màn hình riêng trong cùng một navigation flow.
 - `CONFIRMED`: Chi tiết ToDo hiển thị bằng modal trên màn hình danh sách, không tạo màn hình chi tiết độc lập ở MVP.
-- `CONFIRMED`: Lịch sử thanh toán hiển thị trong Dashboard, không tạo màn hình Payment riêng ở MVP.
+- `SUPERSEDED 2026-11-20`: Quyết định ban đầu đặt lịch sử thanh toán trong Dashboard. Home hiện chỉ hiển thị trạng thái tổng hợp tháng; vị trí của thao tác sửa/xóa Payment record cần được xử lý ở một batch UI riêng.
 
 Mỗi màn hình phải liên kết với ít nhất một `FR-xxx` và một chuyển tiếp trong flow.
 
@@ -374,6 +374,14 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 
 ## Lịch sử quyết định mới
 
+### 2026-11-20 - Profile UI language và Usage Policy
+
+- `CONFIRMED` (người dùng duyệt trong chat): Profile có setting đổi UI language; mặc định tự theo ngôn ngữ thiết bị và có thể chọn thủ công sáu ngôn ngữ đang có ở AI explanation selector: tiếng Nhật, Việt, Myanmar, Nepal, Indonesia và Khmer. UI tiếng Nhật dùng code `ja`; `ja_simple` chỉ thuộc AI explanation language.
+- `CONFIRMED` (người dùng duyệt trong chat): UI language preference được lưu theo User trên Server; có thể quay lại chế độ tự theo thiết bị.
+- `DESIGN DECISION`: `auto` là giá trị lưu khi theo thiết bị; chọn locale hỗ trợ đầu tiên theo thứ tự ưu tiên của thiết bị, fallback `ja` khi không có locale hỗ trợ. Tài khoản cũ đang mang default `ja` được chuyển sang `auto` vì app chưa có UI setting cho phép lựa chọn trước đây.
+- `CONFIRMED` (người dùng duyệt trong chat): Profile có entry mở trang Usage Policy. Bản nội dung hiện làm Draft để User review, không tuyên bố là điều khoản đã có hiệu lực.
+- `TBD`: Operator/legal entity, địa chỉ liên hệ, luật áp dụng, hiệu lực, xử lý dữ liệu/retention đầy đủ và giới hạn trách nhiệm cần được chốt trước khi bỏ Draft notice hoặc phát hành chính sách chính thức.
+
 ### 2026-10-28 - Quyết định cho `KRL-FL-001`
 
 - `CONFIRMED`: Giấy tờ test chính là giấy báo/giấy thông báo đóng bảo hiểm y tế quốc dân do shiyakusho phát hành.
@@ -390,11 +398,11 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED`: Ngôn ngữ UI của ứng dụng tách biệt với ngôn ngữ giải thích được chọn trước khi gửi AI.
 - `CONFIRMED`: `SCR-DOC-001` và `SCR-DOC-002` là hai màn hình riêng nhưng dùng chung navigation flow.
 - `CONFIRMED`: Chi tiết ToDo dùng popup/modal.
-- `CONFIRMED`: Lịch sử thanh toán nằm trong Dashboard.
+- `SUPERSEDED 2026-11-20`: Lịch sử thanh toán nằm trong Dashboard. Quyết định Home UX chuyển Payment history khỏi Home; tại thời điểm đó Bills có history view và vị trí CRUD còn mở. Bills UX decision cùng ngày bên dưới chốt chỉ thêm Delete history, không thêm Edit record.
 - `CONFIRMED`: Cài đặt notification nằm trong Profile.
 - `CONFIRMED`: `SCR-AI-001` là trang mở rộng trong cùng flow của `SCR-DOC-002`, không có navigation entry độc lập.
 - `CONFIRMED`: Chọn ngôn ngữ AI là khu vực inline ngay trước nút gửi trên `SCR-DOC-002`, không tạo Modal riêng.
-- `CONFIRMED`: Ảnh hóa đơn đã lưu hiển thị inline trong khu vực payment của Dashboard, không tạo Modal riêng.
+- `SUPERSEDED 2026-11-20`: Ảnh hóa đơn từng được đặt inline trong khu vực payment của Dashboard. Home không còn Payment detail; quyết định hiện tại chưa chỉ định vị trí ảnh thay thế.
 - `DESIGN DECISION B1` (duyệt 2026-10-30): Popup bản dịch đầy đủ dùng mã `MOD-AI-001`, phù hợp `画面一覧` v0.2 và `KRL-UL-001`.
 
 ### 2026-10-30 - Quyết định review cho `KRL-SF-002`
@@ -403,7 +411,7 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `CONFIRMED`: Khi rời `SCR-AI-001` trước khi lưu, phải hiển thị `保存せずに戻りますか`; Cancel giữ nguyên flow, Confirm xóa dữ liệu chưa lưu.
 - `DESIGN DECISION v0.2`: Khi AI lỗi lần thứ hai, giữ ảnh trong memory của flow để quay lại Review; không Retry lần thứ ba với cùng batch. Xóa khi Cancel, đóng app, Session hết hạn hoặc App ở Background quá 5 phút.
 - `CONFIRMED`: Notification Permission được yêu cầu sau lần lưu ToDo đầu tiên và không được block flow chính.
-- `CONFIRMED`: Nhiều Payment record trong cùng tháng được Expand/Collapse trong Dashboard; không tạo Payment Screen riêng ở MVP.
+- `SUPERSEDED 2026-11-20`: Nhiều Payment record cùng tháng từng được Expand/Collapse trong Dashboard. Bills có Payment history; Home chỉ dùng aggregate summary.
 - `CONFIRMED`: Invoice image save Error chỉ Retry từ `MOD-TODO-001`, không Retry độc lập từ Dashboard.
 - `DESIGN DECISION v0.2`: Sau khi lưu một phần Candidate, user ở lại `SCR-AI-001`; chỉ quay về `SCR-DOC-002` khi user chủ động xem hoặc chụp lại ảnh. Nếu ảnh thay đổi, AI result cũ trở thành stale và phải phân tích lại.
 
@@ -427,9 +435,9 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 
 ### 2026-10-30 - Remediation Batch B4
 
-- `CONFIRMED B4/F13` (người dùng duyệt trong chat): Khi xóa ToDo, giữ các `PaymentRecord` và gỡ `todo_id`; cho phép chỉnh sửa hoặc xóa riêng từng record từ Dashboard, kể cả record không còn liên kết ToDo. Thao tác record không tự thay đổi hạn ToDo hay lịch thông báo. Xóa riêng record không xóa ToDo hoặc ảnh do ToDo sở hữu.
+- `CONFIRMED B4/F13` (người dùng duyệt trong chat; vị trí thao tác Dashboard được SUPERSEDED 2026-11-20): Khi xóa ToDo, giữ các `PaymentRecord` và gỡ `todo_id`; record có thể được cập nhật/xóa riêng qua API, kể cả record không còn liên kết ToDo. Thao tác record không tự thay đổi hạn ToDo hay lịch thông báo. Xóa riêng record không xóa ToDo hoặc ảnh do ToDo sở hữu.
 - `CONFIRMED B4/F11` (người dùng duyệt trong chat): Ảnh hóa đơn dùng URL có chữ ký TTL 5 phút để ưu tiên riêng tư. URL được cấp khi người dùng mở ảnh bằng Image ID qua `API-IMG-002`, sau khi kiểm owner; hết hạn thì cấp lại khi yêu cầu. Danh sách payment không chứa URL hoặc Storage key. URL đã cấp có thể còn hiệu lực đến hạn; không hứa thu hồi tức thì.
-- `DESIGN DECISION B4`: Ảnh vẫn thuộc ToDo; `invoice_images.payment_record_id` là liên kết tùy chọn để Dashboard chỉ đúng ảnh của một record. Các ảnh của ToDo đã xóa theo lifecycle hiện có; record vẫn giữ dữ liệu payment. Không tạo Payment Screen mới.
+- `DESIGN DECISION B4` (vị trí Dashboard được SUPERSEDED 2026-11-20): Ảnh vẫn thuộc ToDo; `invoice_images.payment_record_id` là liên kết tùy chọn để xác định ảnh thuộc record nào. Các ảnh của ToDo đã xóa theo lifecycle hiện có; record vẫn giữ dữ liệu payment.
 
 ### 2026-10-30 - Remediation Batch B5
 
@@ -444,6 +452,21 @@ Nhóm sẽ làm từng 設計書 một. Không cần giải quyết toàn bộ `
 - `DESIGN DECISION B6/NEW-04`: `analysis_sessions.expires_at` cố định ở thời điểm tạo + 5 phút. Server chặn truy cập/ghi dữ liệu transient khi hết hạn và chạy `JOB-ANL-PURGE-001` dù app bị kill; xóa object qua Storage API trước khi xóa metadata tham chiếu. Nếu Storage lỗi, giữ metadata tối thiểu để thử lại và cảnh báo. Mục tiêu xóa vật lý trong 5 phút cần kiểm thử thực tế; không tuyên bố đạt trong trường hợp hạ tầng lỗi.
 - `TBD B6/F07`: EC2 instance/AMI/OS/PHP, reverse proxy và cấp chứng chỉ, queue/cache driver, process manager, Network/Security Group chi tiết, chọn SSM hay Secrets Manager, rotation, monitoring, backup/restore/RPO/RTO, rollback và CloudFormation parameters. Ghi cụ thể trong `KRL-INF-001` trước khi tạo template.
 - `CONFIRMED B6/F07` (người dùng bổ sung trong chat): Dự kiến triển khai ở một AWS Region thuộc Hoa Kỳ. Mã Region cụ thể chưa được chọn. Domain dùng thử thời gian đầu sẽ được tìm sau; tên miền, quyền quản lý DNS và phương thức cấp/gia hạn chứng chỉ TLS vẫn `TBD`.
+
+### 2026-11-20 - Home UX decision (Stage 8)
+
+- `CONFIRMED` (người dùng): Home không hiển thị hai summary riêng `Overdue` và `Due soon`.
+- `CONFIRMED` (người dùng): Mỗi ToDo trong Home preview hiển thị thêm chip mức độ quan trọng.
+- `CONFIRMED` (người dùng): Home bỏ Payment history và Payment total; thay bằng một trạng thái tổng hợp cho biết Payment record trong tháng đã được User đánh dấu hoàn tất hết hay chưa. Trạng thái này phải nói rõ đây là ghi nhận của User, không phải xác nhận từ ngân hàng. Tháng không có record phải hiển thị riêng, không được suy ra là đã thanh toán hết.
+- `CONFIRMED` (người dùng): Bills hiện có Payment history; yêu cầu mới chỉ bỏ history/total khỏi Home.
+
+### 2026-11-20 - Bills UX decision (Stage 8)
+
+- `CONFIRMED` (người dùng): Bills hiển thị progress của các payment plan đang áp dụng trong tháng hiện tại; không cộng tiến độ của các tháng khác trong monthly board.
+- `CONFIRMED` (người dùng): Plan được thêm từ Header của Monthly board. Từng plan có thể sửa loại, cách thanh toán và thời hạn; xóa plan phải xác nhận và không xóa payment history.
+- `CONFIRMED` (người dùng): Không cần nút edit cho payment record đã ghi nhận. Payment history đưa xuống cuối Bills; có thể xóa một record hoặc xóa toàn bộ history.
+- `DESIGN DECISION` (Stage 8 UX batch): Dùng modal cho thêm/sửa plan để giữ nguyên board làm ngữ cảnh; dùng native confirmation cho xóa plan, xóa một history record và xóa toàn bộ history.
+- `DESIGN DECISION` (Stage 8 UX batch): History chứa các record `paid_by_user`. Delete all chỉ xóa các record hoàn tất đó; payment plan và linked ToDo vẫn còn. Nếu record thuộc plan, xóa sẽ bỏ dấu hoàn tất của tháng tương ứng. Bulk delete báo số lượng đã xóa nếu gặp lỗi giữa chừng.
 
 Baseline đang ở trạng thái Draft. Quyết định và ngày duyệt được ghi tại từng mục lịch sử phía trên. Phải cập nhật file này mỗi khi nhóm duyệt thay đổi về kiến trúc, phạm vi, dữ liệu, API, AI hoặc deploy.
 

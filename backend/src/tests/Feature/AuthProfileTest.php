@@ -24,6 +24,7 @@ final class AuthProfileTest extends TestCase
         $response->assertCreated()
             ->assertJsonPath('data.user.email', 'new.user@example.com')
             ->assertJsonPath('data.user.display_name', 'New User')
+            ->assertJsonPath('data.user.ui_language', 'auto')
             ->assertJsonPath('data.token_type', 'Bearer')
             ->assertJsonMissingPath('data.user.password')
             ->assertJsonMissingPath('data.user.password_hash');
@@ -95,13 +96,18 @@ final class AuthProfileTest extends TestCase
         $token = (string) $register->json('data.access_token');
 
         $this->withToken($token)->getJson('/api/v1/me')
-            ->assertOk()->assertJsonPath('data.user.display_name', null);
+            ->assertOk()->assertJsonPath('data.user.display_name', null)->assertJsonPath('data.user.ui_language', 'auto');
 
         $this->withToken($token)->patchJson('/api/v1/me', ['display_name' => 'Updated Name'])
             ->assertOk()->assertJsonPath('data.user.display_name', 'Updated Name');
 
         $this->withToken($token)->patchJson('/api/v1/me', ['display_name' => '   '])
             ->assertOk()->assertJsonPath('data.user.display_name', null);
+
+        $this->withToken($token)->patchJson('/api/v1/me', ['ui_language' => 'vi'])
+            ->assertOk()->assertJsonPath('data.user.ui_language', 'vi')->assertJsonPath('data.user.display_name', null);
+        self::assertDatabaseHas('user_profiles', ['ui_language' => 'vi']);
+        $this->withToken($token)->patchJson('/api/v1/me', ['ui_language' => 'ja_simple'])->assertUnprocessable();
 
         $this->withToken($token)->postJson('/api/v1/auth/logout')->assertOk();
         self::assertDatabaseCount('personal_access_tokens', 0);

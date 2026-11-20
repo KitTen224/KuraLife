@@ -3,6 +3,7 @@ import { api, ApiError, userFacingError } from '../api/client';
 import type { UserSummary } from '../api/contracts';
 import { tokenStorage } from './tokenStorage';
 import { revokeCurrentDevice } from '../notifications/device';
+import type { UiLanguagePreference } from '../localization/types';
 
 type AuthStatus = 'checking' | 'authenticated' | 'signed_out' | 'unavailable';
 
@@ -13,7 +14,7 @@ type AuthContextValue = {
   error: string | null;
   signIn: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string, confirmation: string, displayName: string) => Promise<void>;
-  updateProfile: (displayName: string | null) => Promise<void>;
+  updateProfile: (changes: { display_name?: string | null; ui_language?: UiLanguagePreference }) => Promise<void>;
   signOut: () => Promise<void>;
   retrySession: () => Promise<void>;
 };
@@ -88,9 +89,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, [applyAuth]);
 
-  const updateProfile = useCallback(async (displayName: string | null) => {
+  const updateProfile = useCallback(async (changes: { display_name?: string | null; ui_language?: UiLanguagePreference }) => {
     if (!token) return;
-    const result = await api.profile.update(token, displayName);
+    const result = await api.profile.update(token, changes);
     setUser(result.user);
   }, [token]);
 

@@ -904,17 +904,6 @@ def drive(task: str, worktree: Path, run_dir: Path, history: list[dict], max_rou
                     return 2
                 if phase == "challenge":
                     validate_challenge_continuity(history[:-1], data, round_no)
-                    has_findings = bool(data.get("findings"))
-                    design_open = bool(design_tracking(run_dir))
-                    if not has_findings and not design_open:
-                        print(f"[{run_id}] round {round_no}: review PASS (no findings) -> verifying coordinator checks", flush=True)
-                        if not run_checks(worktree, run_dir, timeout=phase_timeouts["check"], heartbeat=heartbeat):
-                            status = "OPEN" if json.loads((run_dir / "checks.json").read_text(encoding="utf-8")) else "NOT_RUN"
-                            return 3
-                        check_governance(worktree, run_dir)
-                        check_scope(worktree, run_dir)
-                        status = "VERIFIED"
-                        return 0
                     status = "AWAITING REBUTTAL"
                 elif phase == "rebuttal":
                     expected = {f["id"] for f in latest(history, "challenge")["findings"]}
@@ -979,7 +968,7 @@ def run(args: argparse.Namespace) -> int:
     overlay_paths = overlay_scope(allowed, requested_overlay, overlay_all)
     timeouts, heartbeat, reasoning_effort = runtime_options(args)
     codex_sandbox = codex_sandbox_option(args)
-    mode = getattr(args, "mode", "reviewed")
+    mode = getattr(args, "mode", None) or "reviewed"
     allow_docker = getattr(args, "allow_docker", False)
     run_id = f"{datetime.now():%Y%m%d-%H%M%S}-{args.slug}-{uuid.uuid4().hex[:6]}"
     branch = f"agents/{run_id}"
@@ -1056,7 +1045,11 @@ def resume(args: argparse.Namespace) -> int:
     timeouts, heartbeat, reasoning_effort = runtime_options(args)
     allow_docker = getattr(args, "allow_docker", False) or source.get("allow_docker", False)
     codex_sandbox = "danger-full-access" if allow_docker else codex_sandbox_option(args)
-    mode = getattr(args, "mode", None) or source.get("mode", "reviewed")
+    saved_mode = source.get("mode", "reviewed")
+    requested_mode = getattr(args, "mode", None)
+    if requested_mode is not None and requested_mode != saved_mode:
+        raise ValueError(f"Run mode is fixed at {saved_mode}; cannot resume as {requested_mode}")
+    mode = saved_mode
     return drive(task, worktree, run_dir, state["history"], args.max_rounds,
                  phase_timeouts=timeouts, heartbeat=heartbeat,
                  reasoning_effort=reasoning_effort,
@@ -1071,8 +1064,8 @@ def main() -> int:
                                help="Remove only registered ERROR/TIMEOUT/NO_STATE worktrees unchanged from their baseline")
     cleanup_group.add_argument("--list-cleanup", action="store_true",
                                help="List safe cleanup candidates without removing them")
-    parser.add_argument("--mode", choices=["fast", "reviewed"], default="reviewed",
-                        help="Execution mode: fast (single executor) or reviewed (with independent review; early exit on clean pass)")
+    parser.add_argument("--mode", choices=["fast", "reviewed"], default=None,
+                        help="Execution mode: fast (single executor) or reviewed (all four review phases)")
     parser.add_argument("--allow-docker", action="store_true",
                         help="Explicitly allow elevated sandbox for task-scoped Docker operations; recorded in audit log")
     parser.add_argument("--slug", help="Short task ID, e.g. todo-crud")

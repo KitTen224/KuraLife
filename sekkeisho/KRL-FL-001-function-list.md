@@ -2,8 +2,8 @@
 document_id: KRL-FL-001
 document_name: 機能一覧
 project_name: KuraLife
-version: 0.5
-date: 2026/11/06
+version: 0.7
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft
@@ -16,8 +16,8 @@ status: Draft
 | プロジェクト名 | KuraLife |
 | 文書名 | 機能一覧 |
 | 文書コード | KRL-FL-001 |
-| バージョン | 0.5 |
-| 作成日 | 2026/10/30 |
+| バージョン | 0.7 |
+| 作成日 | 2026/11/20 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft（受入条件案） |
@@ -38,6 +38,7 @@ status: Draft
 | 1 | FR-AUTH-001 | 認証 | ユーザー登録 | ユーザーがアカウントを新規登録する。 | 必須機能 |
 | 2 | FR-AUTH-002 | 認証 | ログイン | 登録済みユーザーがログインする。 | ユーザーごとにデータを分離 |
 | 3 | FR-AUTH-003 | 認証 | アカウント削除 | ユーザーが自分のアカウント削除を申請・実行する。 | 削除対象の詳細はデータ設計で定義 |
+| 3A | FR-AUTH-004 | Profile | UI言語・利用ポリシー | UI言語を端末設定または六つの対応言語から選択し、利用ポリシーを確認する。 | 選択はUser Profileに保存。正式なTermsは承認前のDraftとする |
 | 4 | FR-DOC-001 | 書類 | 書類撮影 | スマートフォンのカメラで書類を撮影する。 | 複数ページ対応 |
 | 5 | FR-DOC-002 | 書類 | 画像品質チェック | AI送信前に、ぼけ、暗さ、傾き、反射、欠落などを確認する。 | 不良時は再撮影を促す |
 | 5A | FR-SEC-001 | Security / Privacy | 個人情報レビュー | AI送信前に、書類に含まれる個人情報の扱いをユーザーが確認し、未確認・ブロック状態では送信しない。 | `KRL-SEC-001`参照。検出方式とブロック範囲は`PROPOSED/TBD` |
@@ -69,13 +70,14 @@ status: Draft
 
 ## 5. 受入条件（FR別）
 
-Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で3件、B5で4件、Privacy Reviewで6件の設計上のACを追加し、合計96件とする。元の83件を一括して`CONFIRMED`にせず、追加ACも実装・Test結果を意味しない。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
+Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-001_function-list.md)のAC IDを保持し、現行設計に照らして日本語に整理した**受入条件案（PROPOSED）**である。B4で3件、B5で4件、Privacy Reviewで6件、ToDo UXで3件の設計上のACを追加し、合計99件とする。元の83件を一括して`CONFIRMED`にせず、追加ACも実装・Test結果を意味しない。技術検証または別Batchの決定が必要な項目は各Groupに記す。実行結果は`KRL-TS-001`に記録する。
 
 | FR | AC ID範囲 | 主なTest ID |
 |---|---|---|
 | `FR-AUTH-001` | `AC-AUTH-001-01〜04` | `TC-AUTH-001/002/006` |
 | `FR-AUTH-002` | `AC-AUTH-002-01〜04` | `TC-AUTH-003/004` |
 | `FR-AUTH-003` | `AC-AUTH-003-01〜05` | `TC-AUTH-005` |
+| `FR-AUTH-004` | `AC-AUTH-004-01〜04` | `TC-AUTH-007`、`TC-POLICY-001` |
 | `FR-DOC-001` | `AC-DOC-001-01〜07` | `TC-DOC-001/002/003` |
 | `FR-DOC-002` | `AC-DOC-002-01〜04` | `TC-DOC-004/005/006`、E1 |
 | `FR-AI-001` | `AC-AI-001-01〜05` | `TC-AI-002/003/010/012` |
@@ -84,7 +86,7 @@ Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-00
 | `FR-AI-004` | `AC-AI-004-01〜06` | `TC-AI-001/013/014` |
 | `FR-AI-005` | `AC-AI-005-01〜04` | `TC-AI-003/010/015/016` |
 | `FR-TODO-001` | `AC-TODO-001-01〜05` | `TC-TODO-001/002/003/005/009` |
-| `FR-TODO-002` | `AC-TODO-002-01〜05` | `TC-TODO-007/010` |
+| `FR-TODO-002` | `AC-TODO-002-01〜08` | `TC-TODO-007/010/011/018〜021` |
 | `FR-NOT-001` | `AC-NOT-001-01〜11` | `TC-NOT-001〜007`、`TC-SEC-002` |
 | `FR-DASH-001` | `AC-DASH-001-01〜05` | `TC-DASH-001` |
 | `FR-PAY-001` | `AC-PAY-001-01〜05` | `TC-PAY-003/004/007`、`TC-SEC-003` |
@@ -116,6 +118,13 @@ Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-00
 - `AC-AUTH-003-05`: Transient data、Cache、Logを承認済みRetention/Delete policyに従って処理する。
 
 `AC-AUTH-003-03/05`のBackup/Logを含む完全削除の検証条件はB6で確定する。
+
+**`FR-AUTH-004` Profile UI言語・利用ポリシー**
+
+- `AC-AUTH-004-01`: UI言語を端末優先言語の自動選択、または`ja/vi/my/ne/id/km`から選択できる。
+- `AC-AUTH-004-02`: 手動選択をUser単位でServerに保存し、自動選択へ戻せる。
+- `AC-AUTH-004-03`: 対応言語が端末設定にない場合、日本語UIへfallbackする。
+- `AC-AUTH-004-04`: Profileから利用ポリシーを開ける。正式承認前はDraftと明示する。
 
 ### 5.2 書類撮影と品質
 
@@ -202,6 +211,9 @@ Draft由来の83件は[`drafts/KRL-FL-001_function-list.md`](../drafts/KRL-FL-00
 - `AC-TODO-002-03`: 完了日時をData Designに従って保存する。
 - `AC-TODO-002-04`: 期限順または重要度順に並べ替えられる。
 - `AC-TODO-002-05`: Payment ToDoの完了はUserの記録であり銀行確認と表示しない。
+- `AC-TODO-002-06`: Task Plan ToDoはGoalの下にSubtaskを関連付けて表示し、進捗数はTask Plan detailの`progress.completed/total`から表示する。Detail取得失敗時は進捗を推測しない。
+- `AC-TODO-002-07`: Reminder statusとReminder settingsはOpenかつ期限ありのToDoだけに表示し、Completedまたは期限なしToDoには表示しない。
+- `AC-TODO-002-08`: More action modalは明示的なCloseとAndroid Backで閉じ、Delete前に確認する。
 
 **`FR-NOT-001` 期限通知**
 
@@ -277,4 +289,6 @@ Detectorの場所、My Numberを完全Blockするか警告にするか、Consent
 | 0.3 | 2026/10/30 | Round 1 B4/F11/F13: 承認済みD7/D9に対応する3 ACを追加し、Payment画像とRecord lifecycleを具体化。既存83 ACはPROPOSEDのまま。 |
 | 0.4 | 2026/10/30 | Round 1 B5/F03: D2で承認されたFCM、09:00 JST、Retry/Overdueの4 ACを追加。既存83 ACはPROPOSEDのまま。 |
 | 0.5 | 2026/11/06 | `KRL-SEC-001`を参照する`FR-SEC-001`、Privacy ReviewのAC、Sensitive dataを含まないNotification条件を追加。Detector、Block範囲、Consent、Retentionは`PROPOSED/TBD`のまま。 |
+| 0.6 | 2026/11/20 | User指示に基づきProfile UI languageとUsage Policy機能`FR-AUTH-004`、AC-AUTH-004-01〜04を追加。正式Termsの内容はDraft/TBD。 |
+| 0.7 | 2026/11/20 | FR-TODO-002へTask Plan hierarchy/progress、Completed/期限なしToDoのReminder UI条件、More modal Close/Delete confirmationのACを追加。 |
 

@@ -99,6 +99,33 @@ describe('API error normalization', () => {
     fetchMock.mockRestore();
   });
 
+  it('loads every payment-record page for complete history actions', async () => {
+    const pageOne = Array.from({ length: 20 }, (_, index) => ({ payment_record_id: index + 1 }));
+    const pageTwo = [{ payment_record_id: 21 }];
+    const fetchMock = jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { payment_records: pageOne } }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { payment_records: pageTwo } }) } as Response);
+
+    const result = await api.paymentRecords.listAll('token');
+
+    expect(result.payment_records).toHaveLength(21);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/payment-records?per_page=20');
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/payment-records?per_page=20&page=2');
+    fetchMock.mockRestore();
+  });
+
+  it('stops if a payment-record page repeats instead of advancing', async () => {
+    const fullPage = Array.from({ length: 20 }, (_, index) => ({ payment_record_id: index + 1 }));
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { payment_records: fullPage } }),
+    } as Response);
+
+    await expect(api.paymentRecords.listAll('token')).rejects.toThrow('pagination repeated a page');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    fetchMock.mockRestore();
+  });
+
   it('uses notification settings and device request shapes', async () => {
     const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
       ok: true,
@@ -119,6 +146,72 @@ describe('API error normalization', () => {
     }) }));
     expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/me/devices/42');
     expect(fetchMock.mock.calls[3]?.[1]).toEqual(expect.objectContaining({ method: 'DELETE' }));
+    fetchMock.mockRestore();
+  });
+
+  it('forwards per-ToDo notification settings and parses response summaries', async () => {
+    const enabledNotification = { enabled: true, lead_days: [7, 1] as Array<1 | 3 | 7>, time: '09:00', timezone: 'Asia/Tokyo' };
+    const disabledNotification = { enabled: false, lead_days: [3, 1] as Array<1 | 3 | 7>, time: '09:00', timezone: 'Asia/Tokyo' };
+    const fetchMock = jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { todo: { notification: enabledNotification } } }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { todo: { notification: disabledNotification } } }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { task_plan: { goal: { notification: enabledNotification }, subtasks: [{ notification: enabledNotification }] } } }) } as Response);
+
+    const created = await api.todos.create('token', { title: 'Renew passport', notification: { enabled: true, lead_days: [7, 1] } }, 'todo-key');
+    const updated = await api.todos.update('token', 42, { notification: { enabled: false } });
+    const taskPlan = await api.taskPlans.create('token', {
+      title: 'Passport renewal', document_type_code: 'other', document_importance_code: 'medium', due_at: null,
+      notification: { enabled: true, lead_days: [7, 1] },
+      goal: { title: 'Renew passport', action: 'Apply', important_note: null, category_code: 'other', importance_code: 'medium', due_at: null, source_page_no: null, amount_minor: null, currency_code: null, billing_month: null, payment_detected: false },
+      subtasks: [],
+    }, 'plan-key');
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ title: 'Renew passport', notification: { enabled: true, lead_days: [7, 1] } });
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get('Idempotency-Key')).toBe('todo-key');
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({ notification: { enabled: false } });
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual(expect.objectContaining({ notification: { enabled: true, lead_days: [7, 1] } }));
+    expect(new Headers(fetchMock.mock.calls[2]?.[1]?.headers).get('Idempotency-Key')).toBe('plan-key');
+    expect(created.todo.notification).toEqual(enabledNotification);
+    expect(updated.todo.notification).toEqual(disabledNotification);
+    expect(taskPlan.task_plan.goal?.notification).toEqual(enabledNotification);
+    expect(taskPlan.task_plan.subtasks[0]?.notification).toEqual(enabledNotification);
+    fetchMock.mockRestore();
+  });
+
+  it('omits per-ToDo notification when it is not provided', async () => {
+    const fetchMock = jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: { todo: { notification: { enabled: false, lead_days: [3, 1], time: '09:00', timezone: 'Asia/Tokyo' } } } }),
+    } as Response);
+
+    await api.todos.create('token', { title: 'Unconfigured task' });
+    await api.todos.update('token', 43, { title: 'Still unconfigured' });
+    await api.taskPlans.create('token', {
+      title: 'Unconfigured plan', document_type_code: 'other', document_importance_code: 'medium', due_at: null,
+      goal: { title: 'Unconfigured goal', action: 'Review', important_note: null, category_code: 'other', importance_code: 'medium', due_at: null, source_page_no: null, amount_minor: null, currency_code: null, billing_month: null, payment_detected: false },
+      subtasks: [],
+    }, 'plan-key');
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ title: 'Unconfigured task' });
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))).toEqual({ title: 'Still unconfigured' });
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).not.toHaveProperty('notification');
+    fetchMock.mockRestore();
+  });
+});
+
+describe('profile API', () => {
+  it('loads and updates the saved UI language without changing the display name', async () => {
+    const user = { user_id: '1', email: 'profile@example.com', display_name: 'Mina', ui_language: 'km', account_status: 'active' };
+    const fetchMock = jest.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { user } }) } as Response)
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: { user: { ...user, ui_language: 'auto' } } }) } as Response);
+
+    const loaded = await api.profile.get('token');
+    const updated = await api.profile.update('token', { ui_language: 'auto' });
+
+    expect(loaded.user.ui_language).toBe('km');
+    expect(updated.user).toMatchObject({ display_name: 'Mina', ui_language: 'auto' });
+    expect(fetchMock.mock.calls[1]?.[1]).toEqual(expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ ui_language: 'auto' }) }));
     fetchMock.mockRestore();
   });
 });

@@ -19,17 +19,23 @@ final class ProfileController
     {
         $validator = Validator::make($request->all(), [
             'display_name' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'ui_language' => ['sometimes', 'required', 'string', 'in:auto,ja,vi,my,ne,id,km'],
         ]);
 
         if ($validator->fails()) {
             return ApiResponse::error($request, 'VALIDATION_ERROR', 'The request could not be validated.', 422, $validator->errors()->toArray());
         }
 
+        $profileChanges = [];
         if ($request->has('display_name')) {
             $value = $request->input('display_name');
-            $request->user()->profile()->update([
-                'display_name' => is_string($value) && trim($value) !== '' ? trim($value) : null,
-            ]);
+            $profileChanges['display_name'] = is_string($value) && trim($value) !== '' ? trim($value) : null;
+        }
+        if ($request->has('ui_language')) {
+            $profileChanges['ui_language'] = $request->input('ui_language');
+        }
+        if ($profileChanges !== []) {
+            $request->user()->profile()->update($profileChanges);
         }
 
         return ApiResponse::success($request, ['user' => UserPresenter::summary($request->user()->fresh('profile'))]);

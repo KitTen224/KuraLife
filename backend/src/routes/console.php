@@ -41,3 +41,7 @@ Artisan::command('notifications:dispatch {--limit=100}', function (NotificationD
 
     return 0;
 })->purpose('Dispatch due notification deliveries through the mock provider');
+
+Schedule::command('notifications:dispatch --limit=100')
+    ->everyMinute()
+    ->withoutOverlapping(5);

@@ -15,4 +15,5 @@ export type RootStackParamList = {
   MockAiResult: undefined;
   ProposedTaskCombo: undefined;
   CandidateReview: undefined;
+  UsagePolicy: undefined;
 };

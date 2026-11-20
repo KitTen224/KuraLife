@@ -15,6 +15,7 @@ final class UserPresenter
             'user_id' => (string) $user->getKey(),
             'email' => $user->email,
             'display_name' => $profile?->display_name,
+            'ui_language' => $profile?->ui_language ?? 'auto',
             'account_status' => $user->account_status,
         ];
     }

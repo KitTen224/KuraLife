@@ -2,8 +2,8 @@
 document_id: KRL-DATA-001
 document_name: データ設計書（Logical Data Design）
 project_name: KuraLife
-version: 1.3
-date: 2026/11/19
+version: 1.4
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | データ設計書（Logical Data Design） |
 | 文書コード | KRL-DATA-001 |
-| バージョン | 1.3 |
-| 作成日 | 2026/11/19 |
+| バージョン | 1.4 |
+| 作成日 | 2026/11/20 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -94,7 +94,7 @@ User
 | Entity | 主な項目 | 関係・ルール |
 |---|---|---|
 | User | `user_id`, `email_normalized`, `account_status`, timestamps | `account_status`: `active`、`deletion_requested`、`deleting`、`deleted`。Password/TokenはAuth管理。 |
-| UserProfile | `user_id`, `display_name`, `ui_language`, `timezone` | Userと1:1。`display_name`は任意・NULL可。登録時に未入力でもProfile行を作成する。AI explanation languageとは分離する。 |
+| UserProfile | `user_id`, `display_name`, `ui_language`, `timezone` | Userと1:1。`display_name`は任意・NULL可。登録時に未入力でもProfile行を作成する。`ui_language=auto`はDevice locale追従、または`ja/vi/my/ne/id/km`を指定する。AI explanation languageとは分離する。 |
 | UserDevice | `device_id`, `user_id`, `device_key_hash`, `platform`, encrypted `push_token`, `push_token_hash`, `os_permission_status`, `token_updated_at`, `last_seen_at`, `revoked_at` | User 1:N。Tokenは暗号化し、比較用HashはKeyed HMAC。OS PermissionはApp設定と分離する。同一Tokenの有効Ownerを一人に限定する。 |
 | NotificationSetting | `user_id`, `app_notification_enabled` | Userと1:1。MVP初期値はONだが、OS Permissionを得るまでは送信しない。Permission拒否でもToDoをBlockしない。 |
 | NotificationRule | `rule_id`, `user_id`, `rule_code`, `lead_days`, `enabled` | User 1:N。MVPは3日・1日を有効にSeedし、ProfileではApp全体のON/OFFを操作する。追加日数は本Batchで増やさない。 |
@@ -274,3 +274,4 @@ Cancel / Expired / Logout / Background > 5 min -> Purge
 | 1.1 | 2026/11/12 | Product Owner承認のTaskPlan、Goal/Subtask relation、document/task importance、important note、source deadlineとatomic保存境界を追加。 |
 | 1.2 | 2026/11/12 | AIがstandaloneまたはGoal + Subtaskを選択できる可変Task model、Candidateの`sort_order`、User追加Subtaskのnullable source pageを反映。 |
 | 1.3 | 2026/11/19 | Challenge確認済みのNotification trigger対象、User+Installation一回Prompt、後続silent sync、failure/partial 0の非Prompt、非Block、deniedのTokenなしRevoke、undetermined/unavailableのClient保持を反映。FCM/APNs実送信の完了は宣言しない。 |
+| 1.4 | 2026/11/20 | Profile UI languageをUserProfileで保持し、`auto`でDevice locale追従、manual codeを`ja/vi/my/ne/id/km`とする。AI explanation languageとの分離を明記。 |

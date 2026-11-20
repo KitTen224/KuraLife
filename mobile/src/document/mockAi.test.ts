@@ -12,8 +12,11 @@ describe('Mock AI adapter', () => {
     expect(result.candidates[0]?.source_page_no).toBe(1);
     expect(result.candidates[0]?.role).toBe('goal');
     expect(result.candidates[0]?.sort_order).toBe(0);
+    expect(result.task_plan?.due_at).toBe('2026-11-21');
+    expect(result.candidates[0]?.due_at).toBe('2026-11-21');
     expect(result.candidates[1]?.parent_candidate_key).toBe(result.task_plan!.goal_candidate_key);
     expect(result.candidates[1]?.title).toContain('記入');
+    expect(result.candidates[1]?.due_at).toBe('2026-11-20');
     expect(result.next_steps.length).toBeGreaterThan(0);
   });
 

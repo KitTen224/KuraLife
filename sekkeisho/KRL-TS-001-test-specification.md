@@ -2,8 +2,8 @@
 document_id: KRL-TS-001
 document_name: テスト仕様書
 project_name: KuraLife
-version: 1.10
-date: 2026/11/19
+version: 1.17
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テスト仕様書 |
 | 文書コード | KRL-TS-001 |
-| バージョン | 1.10 |
-| 作成日 | 2026/11/19 |
+| バージョン | 1.17 |
+| 作成日 | 2026/11/20 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -87,11 +87,11 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 
 | Requirement / AC owner | Flow / Screen | API / Data | Test |
 |---|---|---|---|
-| FR-AUTH-001/002/003・`KRL-FL-001` §5 | Auth、Profile、Delete Modal | `API-AUTH-*`、`users`、`account_deletion_jobs` | TC-AUTH-001 - 006 |
+| FR-AUTH-001/002/003/004・`KRL-FL-001` §5 | Auth、Profile、Usage Policy | `API-AUTH-*`、`API-PROFILE-*`、`users`、`user_profiles`、`account_deletion_jobs` | TC-AUTH-001 - 007、TC-POLICY-001 |
 | FR-DOC-001/002・`KRL-FL-001` §5 | `SCR-DOC-001`、`SCR-DOC-002` | `API-DOC-001`、`analysis_pages` | TC-DOC-001 - 006 |
 | FR-AI-001 - 005・`KRL-FL-001` §5 | `SCR-AI-001`、`MOD-AI-001` | `API-DOC-002/003/004/005`、`JOB-ANL-PURGE-001`、`analysis_*` | TC-AI-001 - 018、TC-SEC-005 |
 | FR-TODO-001/002・`KRL-FL-001` §5 | `MOD-TODO-001`、`SCR-TODO-001` | `API-TODO-*`、`todos` | TC-TODO-001 - 010 |
-| FR-PAY-001/002・`KRL-FL-001` §5 | Dashboard、ToDo Detail | `API-HOME-002`、`API-PAY-001/002`、`API-IMG-001/002`、`payment_records`、`invoice_images` | TC-PAY-001 - 007、TC-SEC-003 |
+| FR-PAY-001/002・`KRL-FL-001` §5 | `SCR-HOME-001`、`SCR-PAY-001`、ToDo Detail | `API-HOME-001`、`API-PAY-001/002/004`、`API-IMG-001/002`、`payment_records`、`payment_schedules`、`invoice_images` | TC-PAY-001 - 007、TC-BILLS-001 - 004、TC-SEC-003 |
 | FR-NOT-001・`KRL-FL-001` §5 | Dashboard、Profile、ToDo Detail | `API-NOTIF-001～004`、`API-TODO-NOTIF-001`、`API-TASK-PLAN-NOTIF-001`、`JOB-NOTIF-001/002`、`user_devices`、`notification_deliveries`、`todo_notification_rules` | TC-NOT-001 - 011、TC-SEC-002 |
 | FR-DASH-001・`KRL-FL-001` §5 | `SCR-HOME-001` | `API-HOME-001`、`todos` | TC-DASH-001 |
 | Privacy/Security | All protected resources | Auth、RLS、private storage、usage | TC-SEC-001 - 006 |
@@ -108,6 +108,8 @@ MVPの対象はMobile App、Laravel Backend、Supabase PostgreSQL、Supabase pri
 | TC-AUTH-004 | 処理 | Login後にLogoutし、同じTokenで保護APIを呼ぶ。 | TokenがRevokeされ、保護APIは401を返す。 |
 | TC-AUTH-005 | 処理・DB | ProfileからDelete AccountをCancel/Confirmする。 | Cancelは変更なし。ConfirmはSessionを無効化し、User所有データをDeletion Jobで削除する。失敗時はSuccess表示しない。 |
 | TC-AUTH-006 | 任意表示名 | `display_name`省略、`null`、空白、80文字、81文字、非StringでRegisterし、ProfileでNameを設定・空欄化する。 | 省略/`null`/空白はRegister成功し`user_profiles.display_name = NULL`。80文字は許可、81文字/非Stringは422。`PATCH /me`省略時は既存値を維持し、空欄時はNULLへ更新。NameなしでもDashboardを使用できる。 |
+| TC-AUTH-007 | Profile UI language | `GET /me`、`PATCH /me`で`auto/ja/vi/my/ne/id/km`とunsupported/`ja_simple`を送る。6 supported device locale、unsupported locale、locale order、手動値の優先、端末言語変更時の再取得を確認する。 | summaryは`ui_language`を返す。`auto`はDevice localeリストの最初の対応code、未対応なら`ja`。手動選択は`auto`へ戻すまでDevice localeより優先する。unsupported/`ja_simple`は422。PATCH省略fieldは維持し、Profileの選択値とServer保存値が一致する。 |
+| TC-POLICY-001 | Usage policy draft | ProfileからUsage policyを開いてDraft表記、6言語で本文、Close復帰を確認する。 | 「Draft・未承認」が常時見え、正式規約と誤認しない。画面はRead-onlyでProfileへ戻る。 |
 
 ## 7. Functional test cases - Document
 
@@ -177,15 +179,23 @@ implementation evidence only.
 | TC-TODO-008 | API・Retry | Candidate SaveをNetwork error後に同じ`Idempotency-Key`でRetryする。 | ToDoを二重作成せず、同じ成功結果を返す。異なるUserのCandidate IDは拒否する。 |
 | TC-TODO-009 | Review終了 | Candidate 0件、全件見送り、1件保存後に残件あり、全件保存、Save失敗後の各Sessionで「確認を終える」を押す。 | 保存成功数0件は`SCR-HOME-001`、1件以上は`SCR-TODO-001`へ進む。未保存Candidateが残る場合は`保存せずに戻りますか`で確認する。CancelはReviewへ残り、ConfirmはTransientだけを削除する。保存済みToDoは残り、失敗したSaveは件数に含めない。 |
 | TC-TODO-010 | 進捗・履歴 | ToDoを完了し、期限順/重要度順に並べ替える。Payment ToDoも完了する。 | 未完了/完了が分かれ、`completed_at`と履歴が残る。順序が指定どおりで、Payment完了を銀行確認と表示しない。 |
-| TC-TODO-011 | List-first UX | Open/overdue/due soon/completed/importanceのToDoをToDo screenで表示し、Quick complete/edit/deleteとsecondary Addを操作する。 | Overdue → Due soon → Importance → Remaining Openの順で表示し、Create formは既存Listより優先されない。DeleteはConfirm後に実APIを呼ぶ。 |
-| TC-PAY-001 | 処理 | D05から同月・同種類のPayment recordを2件保存する。 | 2 recordを別々に保持し、Dashboardで個別表示する。月/種類だけでUniqueにしない。 |
-| TC-PAY-002 | 画面表示 | DashboardのPayment欄をExpand/Collapseする。 | 同じDashboard領域内で詳細を開閉でき、複数recordを欠落・統合せず表示する。 |
+| TC-TODO-011 | List-first UX | Open/overdue/due soon/completed filter、importance chip、Quick complete、More、secondary Addを操作する。Task Planとstandalone ToDoを同時に用意する。 | Filter結果と状態が一致する。Task Plan detailはGoal/Subtask hierarchyとAPI進捗を示し、Create formは既存Listより優先されない。Openかつ期限ありだけReminder statusを表示する。Profile App Master switch/OS Permissionで表示は変化せず、Provider配信・端末受信を示さない。DeleteはConfirm後に実APIを呼ぶ。 |
+| TC-TODO-018 | Per-ToDo reminder modal | Open+due、Open+no due、Completed+dueのToDoでMoreを開き、Reminder settingsの有無を確認する。Eligible rowで保存値/default、lead-day追加/削除境界、Save、PATCH失敗を確認する。 | Reminder statusと設定操作はOpen+dueだけに表示し、Completedまたは期限なしでは表示しない。Eligible ToDoの`todo_id`だけへ`notification: { enabled, lead_days }`を送る。1〜2件の`[1,3,7]`だけを選択でき、Save成功後Listを再取得する。PATCH失敗時はReminder modal内でDraft/Errorを保持する。Profile App Master switch/OS Permissionは変化しない。 |
+| TC-TODO-019 | Task Plan hierarchy/progress | Goalと複数Subtaskのうち一部を完了し、Open/Completed/Overdue/Due soon filter、expand/collapse、detail取得成功/失敗を確認する。 | Goalが親として先に表示され、Subtaskは接続線とindentで配下に並ぶ。数値/barは`progress.completed/total`に一致し、filter対象外のGoalはread-only contextとなる。展開状態が分かる。Detail取得失敗時は受信ToDoを残し`Progress unavailable`を表示し、値を推測しない。 |
+| TC-TODO-020 | Completed reminder exclusion | DueありOpen ToDoと同じTask Plan内のCompleted ToDoを表示し、それぞれMoreを開く。Open ToDoを完了後にCompleted filterでも確認する。 | Completed ToDoはReminder statusもReminder settingsも表示しない。OpenかつDueありのToDoだけReminder modalを開ける。Complete後に未送信ReminderはServer規則で取消される。 |
+| TC-TODO-021 | More modal close/actions | Open+due、Open+no due、Completed ToDoでMoreを開き、Close、Android Back、Edit、Deleteを操作する。 | 各modalにCloseがあり、Close/Android Backで閉じる。Reminder actionはOpen+dueのみ。Editは対象ToDoを編集し、DeleteはConfirm後だけAPIを呼ぶ。 |
+| TC-PAY-001 | 処理 | D05から同月・同種類のPayment recordを2件保存する。 | 2 recordを別々に保持する。Homeは件数/状態のみ集約し、Record historyはBillsで保持する。月/種類だけでUniqueにしない。 |
+| TC-PAY-002 | 画面表示 | BillsのPayment historyを開き、同月・同種類の複数Recordを確認する。 | すべて個別に表示し、欠落・統合しない。HomeにはPayment historyを表示しない。 |
 | TC-PAY-003 | 処理 | Invoice image Switch OFF/ONでToDoをSaveする。 | OFFはimage uploadを呼ばない。ONはToDo保存後にimage保存を行う。 |
-| TC-PAY-004 | エラー・Retry | ToDo save成功後にimage saveを失敗させる。DashboardとToDo Detailを開く。 | ToDoはSavedのまま。RetryはToDo Detailだけに表示し、Dashboardからimage Retryを開始できない。 |
+| TC-PAY-004 | エラー・Retry | ToDo save成功後にimage saveを失敗させる。HomeとToDo Detailを開く。 | ToDoはSavedのまま。RetryはToDo Detailだけに表示し、Homeからimage Retryを開始できない。 |
 | TC-PAY-005 | 個別編集・Validation | 同月・同Categoryの2 Recordと`todo_id=null`の1 Recordを作成し、1 IDだけTitle・Category・対象月・状態・金額を`API-PAY-001`で更新する。月を`null`、状態を`unpaid`かつ`paid_at`非NULL、負の金額でも試す。 | 指定したOwnerの一件だけ更新され、未確認月は専用区分へ移る。他のRecord、ToDoの期限・通知は不変。矛盾した状態/日付、負の金額、無効Categoryは422。状態を未払いへ戻す時は`paid_at=null`を明示する。 |
-| TC-PAY-006 | 削除・Lifecycle | ToDoに複数Recordを紐付けてToDoをConfirm削除し、`todo_id=null`の一件をDashboardからConfirm削除する。Cancelと他人のIDも試す。 | ToDoはSoft Delete、所有画像は削除対象、全Payment recordは履歴に残り`todo_id=null`。Record単独Deleteは選択一件だけHard Deleteし、他のRecord/ToDo/Imageは残る。残したImage IDは有効なToDo Detailから開ける。Cancelは無変更。他人のIDは404。 |
-| TC-PAY-007 | 画像表示・期限 | 同じToDoの2 Payment Recordにそれぞれ画像を保存し、一件だけ画像を開く。未リンクRecord、保存失敗Image、別Owner Image、ToDo削除Image、URL期限切れ、Object欠落を試す。 | Dashboardの各行は正しい`invoice_image_id`だけを持つ。開く時だけ`API-IMG-002`から300秒URLを得てInline表示し、期限切れは同じIDで再取得。ListにURL/Storage keyなし。別Owner/削除済みは404、未保存は409、Object欠落はURLを出さない。DashboardからUpload Retryしない。 |
-| TC-DASH-001 | 状況一覧 | 未完了、3日以内、4日後、期限超過、期限なし、完了済みで重要度が異なるToDoをDashboardへ表示する。 | 対応中、近日期限、期限超過、完了履歴を区別し、3日以内だけ近日期限とする。期限なしを過期と誤表示せず、重要度が判別できる。 |
+| TC-PAY-006 | 削除・Lifecycle | ToDoに複数Recordを紐付けてToDoをConfirm削除し、APIで`todo_id=null`の一件をOwner削除する。Cancel相当で削除APIを呼ばない場合と他人のIDも試す。 | ToDoはSoft Delete、所有画像は削除対象、Payment recordsはDB上に保持され`todo_id=null`。`paid_by_user` RecordはBills historyに残る。Record単独Deleteは選択一件だけHard Deleteし、他のRecord/ToDo/Imageは残る。別Record IDは有効なToDo Detailから参照できる。削除APIを呼ばない場合は無変更。他人のIDは404。UI削除フローはTC-BILLS-004で確認する。 |
+| TC-PAY-007 | 画像表示・期限 | 同じToDoの2 Payment Recordにそれぞれ画像を保存し、ToDo Detailから一件だけ画像を開く。未リンクRecord、保存失敗Image、別Owner Image、ToDo削除Image、URL期限切れ、Object欠落を試す。 | ToDo Detailの対象recordは正しい`invoice_image_id`だけを持つ。開く時だけ`API-IMG-002`から300秒URLを得てInline表示し、期限切れは同じIDで再取得。ListにURL/Storage keyなし。別Owner/削除済みは404、未保存は409、Object欠落はURLを出さない。HomeにはRecord/Image detailを表示せず、Upload Retryも開始できない。 |
+| TC-DASH-001 | Home表示 | Overdue、Due soon、期限なし、重要度が異なる未完了ToDoを用意し、対象月のPayment recordを0件・全件`paid_by_user`・一部未払い/未確認の各状態にする。 | HomeにOverdue/Due soon別summaryとPayment history/totalを出さない。ToDo previewは最大5件で期限とHigh/Medium/Low/Unknown Chipを表示する。月次Payment summaryは0件・全件User記録済み・未記録ありを区別し、`paid_by_user`以外を未記録として数える。表示で銀行確認を主張しない。 |
+| TC-BILLS-001 | 当月Progress | 複数月Boardで、今月有効なPlan・今月外だけ有効なPlan・今月のpaid/unpaid/unconfirmed Recordを組み合わせる。 | Progressの分母は今月有効なPlanだけ。分子はそのPlanに今月`paid_by_user` Recordがある件数だけで、他の月の進捗を混ぜない。Planが今月0件なら空状態を表示する。 |
+| TC-BILLS-002 | Plan追加/編集 | Monthly board HeaderからAdd planを押す。Type, Payment method, start/end monthを保存し、既存rowのEditから値を変更。Validation error、Cancel、API errorも確認する。 | Add/Editは同じModalを使う。Editは正しい`payment_schedule_id`へPATCHし、成功時だけBoardを再取得する。Cancel/Error時は保存済みPlanを変えない。独立Manage plans sectionはない。 |
+| TC-BILLS-003 | Plan削除 | Plan rowからDeleteを押し、Confirm/Cancelを選ぶ。月セルに既存RecordがあるPlanも試す。 | Cancelは変更なし。ConfirmはOwnerのScheduleだけ削除し、PlanをBoardから外すが既存Payment historyは残す。他User IDは404。 |
+| TC-BILLS-004 | Payment history削除 | Bills末尾のHistoryから一件Delete、続けてDelete allを実行。20件超、Plan紐付Record、ToDo紐付Record、途中API失敗も試す。 | Historyは`paid_by_user` recordsだけを表示しEdit controlを持たない。単体DeleteとDelete allはConfirmが必要。Delete allは全ページの対象Snapshotを処理し、Plan/ToDoを消さない。Plan Record削除で該当月Checkは未記録へ戻る。途中失敗は処理済み件数を示して残件を再取得し、銀行確認と表示しない。 |
 
 ## 10. Functional test cases - Notification
 
@@ -199,7 +209,7 @@ implementation evidence only.
 | TC-NOT-006 | Provider・Retry | FCM 200+Message ID、429/500/503、`Retry-After`、`UNREGISTERED`、不正Payload、Credential Error、TimeoutとWorker Crash中の`sending`を模擬する。JST日末と3回目失敗も試す。 | 200は`accepted`でFCM受理のみを記録。明示的一時Errorだけ同日最大3試行、`Retry-After`とBackoffを守る。無効TokenはRevoke、恒久ErrorはFailed、Timeout/不明な`sending`は`unknown`で自動再送しない。日末後は送らず、FCM TTL/APNs expirationは予定JST日末を越えない。 |
 | TC-NOT-007 | 実機・遷移・Privacy | iOS/APNsとAndroid API 33+の実機でForeground/Background/Quit受信、Push Tap、OS Permission拒否とLock Screen Previewを確認する。送信後にToDoを削除してTapする。 | `@react-native-firebase/app`/`messaging`で受信でき、Tap時はOwner APIの最新ToDoを表示する。削除済み/権限なしはHomeへ戻る。本文はToDo名/期限だけで金額・書類原文・画像なし。FCM受理を端末表示のPASSとしない。OS側Preview制限とLogout直後の既発行Pushを別途記録する。 |
 | TC-NOT-008 | ToDo設定 | 通知未指定でToDoを保存し、`PATCH /todos/{id}`で`enabled=true`と`lead_days=[7,1]`、その後OFFを指定する。 | 未指定はopt-in外、設定時は最大2件の許可offsetを保存し、OFFで有効行を消去する。Responseは09:00 JSTと`[7,1]`または既定`[3,1]`を返す。 |
-| TC-NOT-009 | Task Plan combo | `POST /task-plans`に通知combo設定を付け、Goal/Subtaskを保存後、同じIdempotency-Keyを再送する。 | Goal/Subtask全件へ同一設定をatomic適用し、再送でToDo/Ruleを重複作成しない。保存後のToDo個別変更は他のToDoへ波及しない。 |
+| TC-NOT-009 | Task Plan combo opt-in | checkbox未選択の`POST /task-plans`は`notification`を省略し、選択時は`notification: { enabled: true, lead_days: [3,1] }`を送る。選択時payloadでGoal/Subtaskを保存後、同じIdempotency-Keyを再送する。 | 未選択はOpt-inしない。選択時はGoal/Subtask全件へ同一設定をatomic適用し、再送でToDo/Ruleを重複作成しない。保存後のToDo個別変更は他のToDoへ波及しない。 |
 | TC-NOT-010 | Validation/Ownership | 3件以上、許可外offset、他UserのToDo IDで通知設定を送る。 | 422または404とし、他Userの設定を読取・変更せず、DBに不正offsetを保存しない。 |
 | TC-NOT-011 | Prompt once・Retry・Non-blocking | 同じUser + Installationで対象saveを複数回行い、初回Prompt後にPermission/API失敗、Tokenなし、`denied`、`undetermined`、`unavailable`、後続saveを実行する。 | Promptは一度だけ。後続saveはPromptなしでPermission/Token/Device状態をsilent syncし、retry可能とする。`denied`はTokenなしでBackend Revoke、`undetermined`/`unavailable`はClient側保持。Permission/API Errorはsave/navigationをBlockしない。 |
 
@@ -255,6 +265,7 @@ Templateの`1回目`欄に対応する。実施後、確認者、確認日、結
 | TC-DOC-001 - TC-DOC-006 | TBD | TBD | NOT RUN | - |
 | TC-AI-001 - TC-AI-018 | TBD | TBD | NOT RUN | - |
 | TC-TODO-001 - TC-TODO-010 | TBD | TBD | NOT RUN | - |
+| TC-TODO-011、TC-TODO-018 - TC-TODO-021 | TBD | TBD | NOT RUN | - |
 | TC-PAY-001 - TC-PAY-007 | TBD | TBD | NOT RUN | - |
 | TC-DASH-001 | TBD | TBD | NOT RUN | - |
 | TC-NOT-001 - TC-NOT-011 | TBD | TBD | NOT RUN | - |
@@ -308,3 +319,10 @@ Release candidateは、P0/P1が解決済み、主要E2EがPASS、AI privacy gate
 | 1.8 | 2026/11/13 | Stage 6 Batch 0: model、local/device testing時のquota例外（production gate維持）、inline Retry AI、Sending/Analyzing overlay、即時cleanupと5分TTL fallbackのTest条件を追加。 |
 | 1.9 | 2026/11/18 | Stage 7 Batch 7-A: ToDo opt-in、Task Plan combo適用、offset validation、owner isolationおよびIdempotencyのNotification testsを追加。 |
 | 1.10 | 2026/11/19 | Challenge確認済みの保存成功後trigger対象、failure/partial 0の非Prompt、User+Installation一回Prompt、後続silent sync、retry/non-blocking、deniedのTokenなしRevokeおよびundetermined/unavailableのClient保持をTC-NOT-001/011とTraceabilityへ反映。FCM/APNs実送信の完了は宣言しない。 |
+| 1.11 | 2026/11/19 | Stage 7-D: TC-NOT-009へcheckbox未選択時のnotification省略、選択時の固定`[3,1]` payload、既存atomic適用・Idempotency・保存後個別編集期待値を追加。 |
+| 1.12 | 2026/11/20 | Stage 7-D small batch: TC-TODO-011に各行の`notification.enabled`ラベル、完了行、Profile/OS状態および配信/端末受信との分離を追加。 |
+| 1.13 | 2026/11/20 | Stage 7-D small batch: TC-TODO-018へToDo別Reminder modalの初期値、lead-day境界、対象IDのPATCH、成功再取得、失敗Draft保持、Profile/OS分離を追加。 |
+| 1.14 | 2026/11/20 | Stage 8 UX Batch 1: Home acceptanceを更新し、Overdue/Due soon summaryとPayment history/totalを除外。ToDo importance chipsとUser記録ベースの月次Payment集計を追加。個別Record操作のUI位置はTBD。 |
+| 1.15 | 2026/11/20 | Stage 8 UX Batch 2: Bills current-month Progress、Monthly board内Plan Add/Edit/Delete、末尾Payment historyと単体/Delete all confirmationおよび20件超 pagination acceptanceを追加。 |
+| 1.16 | 2026/11/20 | Profileの`auto`/6言語UI setting、Device locale fallback・manual precedence・Server persistence、およびDraft usage policy閲覧テストを追加。 |
+| 1.17 | 2026/11/20 | TC-TODO-011/018をGoal/Subtask hierarchy、progress、Completed Reminder exclusionとeligible scopeへ同期し、More modal Close/Android BackをTC-TODO-019〜021で追加。新規画面受入テストはNOT RUNのまま。 |

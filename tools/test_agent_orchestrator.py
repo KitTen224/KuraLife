@@ -471,7 +471,12 @@ class OrchestratorTests(unittest.TestCase):
             run_dir = next((root / "_work" / "agent-runs").iterdir())
             source = json.loads((run_dir / "source.json").read_text(encoding="utf-8"))
             worktree = Path(source["worktree"])
-            resume_args = SimpleNamespace(resume_run=run_dir.name, decision="Choose A", max_rounds=1)
+            fast_resume_args = SimpleNamespace(resume_run=run_dir.name, decision="Choose A", max_rounds=1,
+                                               mode="fast")
+            with patch.object(o, "ROOT", root):
+                with self.assertRaisesRegex(ValueError, "Run mode is fixed at reviewed"):
+                    o.resume(fast_resume_args)
+            resume_args = SimpleNamespace(resume_run=run_dir.name, decision="Choose A", max_rounds=1, mode=None)
             sequence = [answer(), answer(), answer(), answer("verified")]
             with patch.object(o, "ROOT", root), patch.object(o.shutil, "which", return_value="fake-cli"), \
                  patch.object(o, "invoke", side_effect=sequence) as invoke:
@@ -479,7 +484,9 @@ class OrchestratorTests(unittest.TestCase):
                 self.assertIn("Choose A", invoke.call_args_list[0].args[1])
             state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
             self.assertEqual(state["status"], "VERIFIED")
-            self.assertEqual(len(state["history"]), 3)  # Early exit on clean review (1 blocked + 1 impl + 1 clean challenge)
+            self.assertEqual(len(state["history"]), 5)  # blocked attempt + all four phases after the decision
+            self.assertEqual([item["phase"] for item in state["history"][-4:]],
+                             ["implementation", "challenge", "rebuttal", "verification"])
             state["status"] = "ERROR"
             (run_dir / "state.json").write_text(json.dumps(state), encoding="utf-8")
             with patch.object(o, "ROOT", root):

@@ -1,7 +1,7 @@
 ---
 document: KuraLife Implementation Roadmap
-status: implementation baseline for Stage 3 (in progress)
-updated: 2026-11-09
+status: Stage 7 mock-acceptance closed; Stage 8 UX and app testing next
+updated: 2026-11-20
 source_priority: current user decision > design baseline > sekkeisho Markdown > readiness plan
 ---
 
@@ -38,7 +38,7 @@ Nguồn chính: design baseline; `sekkeisho/KRL-FL-001-function-list.md` v0.5;
 | API base path `/api/v1`, JSON UTF-8, field API `snake_case` | DESIGN DECISION | Dùng từ Stage 1 cho health endpoint; payload nghiệp vụ còn được đóng băng ở Stage 2/3. |
 | Laravel Sanctum Bearer token, hạn 30 ngày | DESIGN DECISION trong API | Chỉ triển khai ở Stage 2; Stage 1 không làm Auth. |
 | `due_at` nullable date và không suy diễn thời gian | CONFIRMED trong Data/API/Test | Giữ trong migration/API về sau; không ảnh hưởng health foundation. |
-| Topology đích mobile → Laravel → Supabase PostgreSQL | CONFIRMED; INF v0.1 còn Draft/partial | Stage 1 dùng PostgreSQL local thay Supabase; AWS/CloudFormation để Stage 8. |
+| Topology đích mobile → Laravel → Supabase PostgreSQL | CONFIRMED; INF v0.1 còn Draft/partial | Stage 1 dùng PostgreSQL local thay Supabase; AWS/CloudFormation để Stage 9, sau Stage 8 app-test gate. |
 | PHP/Laravel version, local image, port, Compose layout | IMPLEMENTATION DECISION cho Stage 1 | Chọn PHP 8.4, Laravel 13.11, PostgreSQL 16, một app container + một db container. PHP 8.4 là yêu cầu của dependency lock đã resolve. Không sửa INF vì đây là local foundation, không phải AWS decision. |
 | Queue, cache, storage, FCM, Gemini, secret store, TLS proxy | TBD/Deferred | Không thêm service ở Stage 1; chốt tại stage có dependency thực tế. |
 
@@ -71,14 +71,19 @@ Stage 1 Docker + Laravel + PostgreSQL foundation
                    +--> Stage 7 Notification
                    |
                    v
-             Stage 8 Cloud deployment + E2E
+             Stage 8 UX polish + two full app-test rounds
+                   |
+                   v
+             Stage 9 AWS setup + deployment
 ```
 
 Stage 2 và Stage 3 đều phụ thuộc nền Stage 1. Stage 4 có thể bắt đầu sau khi
 API foundation ổn định, nhưng phải dùng contract đã được chốt. Stage 5 cần
 mobile foundation và các API/mock boundary; Stage 6 cần privacy gate, provider
 terms và dữ liệu test anonymized. Stage 7 cần Auth/Profile, ToDo ownership và
-device contract. Stage 8 chỉ bắt đầu sau khi local integration evidence đủ.
+device contract. Stage 7 đã được người dùng chấp nhận sau khi chạy luồng mock;
+push thật được chuyển sang Stage 8 app-test rounds. Stage 9 chỉ bắt đầu sau
+khi Stage 8 Test app lần 2 có kết quả chấp nhận được.
 
 Không còn dependency vòng tròn: backend foundation không chờ mobile; mobile
 không đưa vào Docker Compose; AI, Storage, FCM và AWS không chặn Stage 1.
@@ -94,8 +99,9 @@ không đưa vào Docker Compose; AI, Storage, FCM và AWS không chặn Stage 1
 | 4. React Native Foundation | Mobile app chạy trên host/emulator và gọi local API | API base URL theo host/emulator/device, secure token storage, navigation baseline | App bootstrap/navigation/API client test chạy; không đưa mobile vào backend Compose. |
 | 5. Camera, Review & Mock AI Flow | Capture nhiều trang → review → mock analysis → candidate selection | Camera permission/error states, page order, quality boundary, mock schema, transient expiry | Mock flow chạy; Candidate chỉ lưu qua user action; E1 image-quality gate vẫn tách riêng nếu chưa có evidence. |
 | 6. Real AI & Privacy | Privacy Review → provider adapter → result/candidate, có retry/expiry/purge | Provider data-use/cost, anonymized corpus, privacy states, retention, queue/storage boundary | Provider contract, semantic validation, privacy rejection, quota, purge và no-PII logging có evidence; không dùng PII trước gate. |
-| 7. Notification | ToDo due date → scheduled delivery → device lifecycle | FCM/APNs project, permission, 09:00 JST, retry/cancel, token handling | Device/permission/scheduler tests và thiết bị evidence; FCM accepted không đồng nghĩa device displayed. |
-| 8. Cloud Deployment & E2E | Local contract → AWS/Supabase deployment → full mobile E2E | Region, VPC, EC2, TLS, secrets, backup/restore, monitoring, RPO/RTO | CloudFormation validation, deploy, backup/restore, purge, security/privacy and E2E evidence; human release approval required. |
+| 7. Notification | ToDo due date → Task Plan combo opt-in → ToDo settings/status → mock provider path | Per-ToDo preference, 09:00 JST, retry/cancel, token/permission lifecycle | CLOSED FOR CURRENT IMPLEMENTATION by user decision after user-run mock flow was reported OK. Coordinator-verified batches remain distinguished from user-reported UI acceptance. Scheduler concurrency and real FCM/APNs/device receipt remain `NOT RUN`; carry to Stage 8 app tests. |
+| 8. UX polish and app acceptance | UX adjustments → Test app 1 → complete UI → Test app 2 | User feedback, local API/mock availability, test scenarios and acceptance notes | Follow the ordered 8.1–8.4 plan in §9. Test 2 records whole-app regression and real notification checks as `PASS`, `FAIL`, `BLOCKED`, or `NOT RUN`; do not infer delivery from mock acceptance. AWS work is gated on this stage. |
+| 9. AWS setup and deployment | Accepted local app → AWS/Supabase environment → controlled deployment | Region, VPC, EC2, TLS, secrets, backup/restore, monitoring, RPO/RTO and cost | CloudFormation validation, security review, deploy, smoke/E2E, backup/restore and rollback evidence; deployment itself requires explicit user release authorization. |
 
 ## 4. Stage 1 execution contract
 
@@ -201,3 +207,21 @@ features. The implementation decisions below resolve technical ambiguity only:
 Stage 2 is complete only after the API contract, additive migrations, isolated
   PHPUnit suites, real HTTP checks, development DB integrity check and health
   regression all have recorded evidence. This does not authorize Stage 3.
+
+## 9. Stage 8 UX and app-test roadmap
+
+Keep this order. Record findings from each test before moving to the next step.
+
+| Step | Work | Exit evidence |
+|---|---|---|
+| 8.1 UI/UX adjustments | Review current screens and flows; apply agreed polish items in small batches. Keep business/API behavior unchanged unless a separate decision approves it. | Updated UI and a short list of remaining UX findings. |
+| 8.2 Test app lần 1 | Run the main app flow locally with mock data and the local API; record crashes, broken navigation, validation, API errors and notification-setting behavior. | Dated test notes with device/runtime, steps, results and defects. |
+| 8.3 Complete UI | Resolve Test 1 findings and finish screens, loading/empty/error states, accessibility and visual consistency needed for the report. | UI checklist reviewed; unresolved items explicitly accepted or deferred. |
+| 8.4 Test app lần 2 | Re-run the full app regression after UI completion. Include notification scheduler/concurrency and, when native provider/device setup is available, FCM/APNs receipt. Record provider acceptance separately from device display. | Test 2 report with `PASS`/`FAIL`/`BLOCKED`/`NOT RUN` per area. Stage 9 stays gated until results are reviewed. |
+
+### Stage 7 closure record
+
+- User reports the photo-to-mock-analysis → Task Plan combo notification opt-in → ToDo review flow worked as expected. This is user-reported mock-flow acceptance, not independent device verification.
+- The local mock fixture uses a Goal due `2026-11-21` and a preparatory Subtask due `2026-11-20`. Notification status confirms saved preference only; it does not confirm a push was scheduled, accepted by a provider or displayed on a device.
+- Stage 7 implementation is closed for transition into UX work. Real FCM/APNs, device receipt, scheduler concurrency and whole-app regression remain deferred to Stage 8 app tests and retain their actual evidence status.
+- No `sekkeisho` version change is implied by this roadmap update. Existing PDFs and design-review statuses are unchanged.

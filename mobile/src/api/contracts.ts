@@ -2,6 +2,7 @@ export type UserSummary = {
   user_id: string;
   email: string;
   display_name: string | null;
+  ui_language: import('../localization/types').UiLanguagePreference;
   account_status: string;
 };
 
@@ -10,6 +11,18 @@ export type NotificationPermissionStatus = 'granted' | 'provisional' | 'denied';
 export type NotificationSettings = {
   app_notification_enabled: boolean;
   lead_days: number[];
+  time: string;
+  timezone: string;
+};
+
+export type TodoNotificationInput = {
+  enabled: boolean;
+  lead_days?: Array<1 | 3 | 7>;
+};
+
+export type TodoNotificationSummary = {
+  enabled: boolean;
+  lead_days: Array<1 | 3 | 7>;
   time: string;
   timezone: string;
 };
@@ -49,6 +62,7 @@ export type Todo = {
   created_at: string;
   updated_at: string;
   payment_record_ids?: number[];
+  notification: TodoNotificationSummary;
 };
 
 export type TaskPlan = {

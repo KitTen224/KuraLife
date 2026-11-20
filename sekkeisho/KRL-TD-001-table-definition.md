@@ -2,8 +2,8 @@
 document_id: KRL-TD-001
 document_name: テーブル定義書（PostgreSQL）
 project_name: KuraLife
-version: 1.6
-date: 2026/11/18
+version: 1.7
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | テーブル定義書（PostgreSQL） |
 | 文書コード | KRL-TD-001 |
-| バージョン | 1.6 |
-| 作成日 | 2026/10/30 |
+| バージョン | 1.7 |
+| 作成日 | 2026/11/20 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -75,7 +75,7 @@ Laravel Sanctumの`personal_access_tokens`、Queueの`jobs`/`failed_jobs`およ�
 | Table | 主なColumn | PK / FK / Constraint |
 |---|---|---|
 | `users` | `id uuid`, `email_normalized varchar(254)`, `password varchar(255)`, `account_status varchar(32)`, `last_login_at`, `deleted_at`, timestamps | PK `id`、UNIQUE `email_normalized`。PasswordはHashのみ。 |
-| `user_profiles` | `user_id uuid`, `display_name varchar(80) NULL`, `ui_language varchar(10)`, `timezone varchar(64)`, timestamps | PK/FK `user_id -> users.id` CASCADE。登録時に行を作成し、Name未入力はNULL。Default timezoneは`Asia/Tokyo`。 |
+| `user_profiles` | `user_id uuid`, `display_name varchar(80) NULL`, `ui_language varchar(10) DEFAULT 'auto'`, `timezone varchar(64)`, timestamps | PK/FK `user_id -> users.id` CASCADE。登録時に行を作成し、Name未入力はNULL。`ui_language`は`auto/ja/vi/my/ne/id/km`。Default timezoneは`Asia/Tokyo`。既存の`ja`初期値はmigrationで`auto`へ移行。 |
 | `user_devices` | `id uuid`, `user_id`, `device_key_hash`, `platform`, `push_token_encrypted`, `push_token_hash`, `os_permission_status`, `token_updated_at`, `last_seen_at`, `revoked_at` | PK `id`、FK User CASCADE、UNIQUE `user_id + device_key_hash`。Tokenは暗号化保存、比較用HashはKeyed HMAC。有効TokenはUserをまたいで一Owner。 |
 | `notification_settings` | `user_id`, `app_notification_enabled boolean DEFAULT true`, timestamps | PK/FK User CASCADE。OS Permissionとは分離し、許可前は送信しない。 |
 | `notification_rules` | `id uuid`, `user_id`, `rule_code`, `lead_days`, `enabled`, timestamps | FK User CASCADE、UNIQUE `user_id + rule_code + lead_days`。MVP Seedは`3/1`有効、追加日数はSeedしない。 |
@@ -278,3 +278,4 @@ The local migration order adds `payment_schedules` after the master `categories`
 | 1.4 | 2026/11/17 | `payment_records.payment_schedule_id`を追加し、Scheduleの月Occurrence、Payment history、関連ToDo完了を一つのRecordへ統合。 |
 | 1.5 | 2026/11/18 | Stage 6 P2D-A: transient `analysis_candidates.payment_detected` とAI Candidate保存時のPayment record作成規則を追加。 |
 | 1.6 | 2026/11/18 | Stage 7 Batch 7-A: ToDoごとの明示的な`todo_notification_rules`、offset制約、Task Plan combo適用およびApp setting分離を追加。 |
+| 1.7 | 2026/11/20 | `user_profiles.ui_language`のdefaultを`auto`へ変更し、既存`ja` defaultをDevice locale追従へ移行。許可値と手動選択codeを追加。 |

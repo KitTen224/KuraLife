@@ -2,8 +2,8 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 0.3
-date: 2026/10/30
+version: 0.4
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - basic design template alignment
@@ -350,31 +350,39 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 
 ### 5.8 `UL-008` — `SCR-TODO-001` ToDo一覧
 
-**Wireframe cần có:** Header, view/filter selector, ToDo list, status label và empty state.
+**Wireframe cần có:** Header, trạng thái Filter, Task Plan group, Goal/Subtask hierarchy, progress, standalone ToDo, More action modal và Empty state.
 
 #### 項目説明
 
 | NO | 項目名 | 項目ID | 部品 | 入力可 | 備考 |
 |---:|---|---|---|:---:|---|
 | 1 | Screen title | `todoListTitle` | Text | — | ToDo |
-| 2 | View selector | `todoViewSelector` | Select | ○ | 要対応 / 未完了 / Overdue / Completed |
-| 3 | Sort control | `todoSortControl` | Select | ○ | Deadline / Importance |
-| 4 | ToDo list | `todoList` | List | — | Row mở detail |
-| 5 | ToDo row | `todoRow` | Card | — | Title, due, status |
-| 6 | Empty message | `todoEmptyState` | Text | — | CTA đọc giấy tờ |
+| 2 | View filter | `todoViewSelector` | Horizontal filter | ○ | Open / Overdue / Due soon / Completed; Open là mặc định |
+| 3 | Task Plan group | `taskPlanGroup` | Card | — | Group theo `task_plan_id`; Goal nằm trên Subtask |
+| 4 | Task Plan progress | `taskPlanProgress` | Progress + Text | — | Dùng `progress.completed/total` từ Task Plan detail; không tự suy ra |
+| 5 | Group disclosure | `taskPlanDisclosureButton` | Button | ○ | Expand/collapse, có state cue |
+| 6 | Goal/Subtask | `todoRow` / `todoSubtaskConnector` | Task row | — | Goal có label; Subtask có label, indent và connector |
+| 7 | ToDo metadata | `todoRow` | Text + Chip | — | Title, due, status, importance; Reminder status chỉ cho Open+due |
+| 8 | ToDo primary action | `todoQuickCompleteButton` | Primary Button | ○ | Complete ToDo đang mở |
+| 9 | More | `todoMoreButton` | Secondary Button | ○ | Mở action modal |
+| 10 | More modal | `todoMoreModal` | Native Modal | — | Edit, điều kiện có Reminder settings, Delete, Close; Android Back đóng |
+| 11 | Reminder modal | `todoReminderSettingsModal` | Native Modal | — | Chỉ Open+due; Enabled, lead-day, 09:00 JST, Save/Cancel/Error |
+| 12 | Empty message | `todoEmptyState` | Text | — | Empty message / Add CTA |
 
 #### 機能説明
 
-- **利用者:** User muốn quản lý ToDo đã lưu.
-- **概要:** Xem theo trạng thái, deadline và mở ToDo detail.
+- **利用者:** User muốn xem việc cần làm và tiến độ trong từng Task Plan.
+- **概要:** Xem ToDo độc lập hoặc cấu trúc Goal → Subtask, trạng thái, deadline, importance và tiến độ Subtask.
 
 #### 処理内容
 
-1. Mở screen, tải ToDo của User.
-2. Nếu có Overdue hoặc Due soon, view mặc định là 要対応.
-3. User đổi filter/sort; list cập nhật nhưng không làm mất dữ liệu.
-4. Chọn row mở `MOD-TODO-001`.
-5. Complete/Undo cập nhật list và dừng/khôi phục notification theo rule.
+1. Mở screen, tải ToDo theo View; mặc định là Open.
+2. Lấy Task Plan detail cho các plan xuất hiện, group bằng `task_plan_id` và hiển thị Goal trước Subtask.
+3. Hiển thị số hoàn thành/tổng số từ API; khi tải detail thất bại, không tự tính Progress.
+4. Filter chỉ đưa các ToDo tương ứng vào nội dung group; Goal có thể xuất hiện read-only làm ngữ cảnh.
+5. User expand/collapse group, Complete task, hoặc mở More để Edit, Reminder settings, Delete.
+6. Reminder status/settings chỉ có trên Open ToDo có deadline. Completed ToDo không có Reminder UI.
+7. More modal có Close và đóng bằng Android Back; Delete chỉ gọi API sau xác nhận.
 
 ### 5.9 `UL-009` — `SCR-PROFILE-001` プロフィール
 
@@ -515,3 +523,4 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 | 0.1 | 2026/10/30 | Bản thảo đầu tiên theo layout wireframe riêng. |
 | 0.2 | 2026/10/30 | Chuyển cấu trúc theo `基本設計書(Android)`: 項目説明、機能説明、処理内容; giữ header KuraLife riêng. |
 | 0.3 | 2026/11/06 | Bổ sung Privacy Review vào `SCR-DOC-002`, thêm component/state và gate gửi AI; phạm vi detector/masking/block vẫn `PROPOSED/TBD`. |
+| 0.4 | 2026/11/20 | Cập nhật `SCR-TODO-001` theo Goal/Subtask hierarchy, API progress, điều kiện hiển thị Reminder và More modal có Close/Android Back. |

@@ -2,8 +2,8 @@
 document_id: KRL-SF-002
 document_name: 画面フロー
 project_name: KuraLife
-version: 2.4
-date: 2026/11/19
+version: 3.1
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 画面フロー |
 | 文書コード | KRL-SF-002 |
-| バージョン | 2.4 |
-| 作成日 | 2026/11/19 |
+| バージョン | 3.1 |
+| 作成日 | 2026/11/20 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -32,7 +32,7 @@ status: Draft - implementation reference
 Login -> Dashboard -> 撮影前プライバシー準備 -> 書類撮影 -> 画像確認 -> Privacy Review -> AI解析 -> ToDo確認・保存
 ```
 
-Payment historyはDashboard内でも扱う。最新のProduct Owner決定により、定期的な支払予定を管理する独立したBills画面（`SCR-PAY-001`）をMain navigationへ追加する。Notification設定はProfile内で扱い、Notification ScreenとWelcome Screenは作成しない。
+Home（`SCR-HOME-001`）はToDo previewと対象月のPayment記録状況を表示する。Payment historyはBills（`SCR-PAY-001`）の末尾に表示し、完了Recordの単体Delete/Delete allを提供する。PaymentRecordのEdit UIは設けない。Homeの月次状態はUserの記録を集計したもので、銀行確認を示さない。Notification設定はProfile内で扱い、Notification ScreenとWelcome Screenは作成しない。
 
 ## 2. 記号と状態
 
@@ -68,6 +68,7 @@ Payment historyはDashboard内でも扱う。最新のProduct Owner決定によ�
 | Home | `SCR-HOME-001` | 期限、ToDo、Paymentを確認する。 |
 | ToDo | `SCR-TODO-001` | 保存済みToDoを管理する。 |
 | Profile | `SCR-PROFILE-001` | AccountとNotificationを管理する。 |
+| Usage policy | `SCR-POLICY-001` | ProfileからDraftの利用ポリシーを確認する。 |
 
 書類読取はHomeの主ボタン「書類を読み取る」から開始する。
 
@@ -276,19 +277,26 @@ Candidateが0件でも解析結果の説明を表示し、Userが「確認を終
 %% Title: ToDo management flow
 graph LR
     home["Dashboard"] --> list["ToDo list"]
-    list --> detail["ToDo detail"]
-    detail --> edit["Edit fields"]
-    edit --> save["Save changes"]
-    detail --> complete["Mark complete"]
+    list --> plan["Task Plan group"]
+    plan --> goal["Goal"]
+    goal --> subtasks["Indented Subtasks + progress"]
+    plan -.->|"toggle group"| subtasks
+    list --> task["ToDo row"]
+    task --> complete["Mark complete"]
     complete --> history["Completed history"]
-    detail -.->|"delete"| delete["Delete confirm"]
-    delete -.->|"cancel"| detail
+    task --> more["More action modal"]
+    more -.->|"Close / Back"| task
+    more --> edit["Edit fields"]
+    edit --> save["Save changes"]
+    more -.->|"Open + due date"| reminder["Reminder settings"]
+    more -->|"Delete"| delete["Delete confirm"]
+    delete -.->|"cancel"| more
     delete -->|"confirm"| list
     list -.->|"filter"| filtered["Filtered list"]
 
     classDef userFacing fill:#2E86AB,stroke:#1A3557,color:#fff
     classDef security fill:#EF4444,stroke:#991B1B,color:#fff
-    class home,list,detail,edit,save,complete,history,filtered userFacing
+    class home,list,plan,goal,subtasks,task,more,edit,save,complete,history,filtered,reminder userFacing
     class delete security
 ```
 
@@ -302,33 +310,38 @@ graph LR
 | 完了 | Userが完了を記録 | `完了`、`completed_at`を表示。未送信通知を停止。 |
 | 期限未確認 | `due_at = 未確認` | 通知を作らない。 |
 
+Task Planに属するToDoはTask Plan groupで表示し、Goalを先頭、Subtaskを`SUBTASKS` labelと連続したindent lineの下へ配置する。進捗は`GET /task-plans/{id}`の`progress.completed/total`を使い、Filterで取得した行だけから再計算しない。Groupは展開/折りたたみ可能。Goalが現在のFilterに一致しなくても親子関係を説明する必要がある場合はread-only contextとして表示する。Task Plan detail取得に失敗した場合は取得可能なToDoを保ち、進捗を推測せずUnavailableを表示する。
+
+ToDo rowはtitle、期限、状態、重要度を表示する。Openかつ期限ありの行だけ、保存済み`notification.enabled`に基づき`Reminders on/off`とReminder settings操作を表示する。Completed rowと期限なしOpen rowには通知状態/Reminder settingsを表示しない。状態表示はProvider配信・端末受信を意味せず、Profile App Master switchとOS Permissionは別に扱う。
+
+`More`はAction modalを開き、Edit、条件を満たす場合のReminder settings、Deleteを表示する。明示的な`Close`とAndroid Backで閉じる。DeleteはConfirm後にOwner APIで削除する。Reminder modalは選択行のEnabled/lead_daysを初期表示し、空のlead_daysは`[3,1]`を使用する。`[1,3,7]`から1件または2件を選択し、予定時刻は09:00 JST固定。Save成功後Listを再取得し、Error時はModal内のDraftを保持する。
+
 ### 9.2 Paymentの重要ルール
 
-- DashboardではPayment summaryを表示し、Bills（`SCR-PAY-001`）では同じ`payment_record`を使った月別のPayment historyを上部に表示する。
-- 同じ月・同じ種類のPayment recordを1つにまとめない。
-- 多い場合はPayment領域をExpand/Collapseする。
-- ToDo完了はUserの記録であり、銀行や支払先の確認ではない。
-- Payment stateは`unpaid`、`paid_by_user`、`unconfirmed`を区別する。
-- `paid_at`はUserが記録した日である。
-- Invoice imageの保存は任意。保存ErrorのRetryは`MOD-TODO-001`からだけ行う。
-- `API-HOME-002`は`payment_record_id`ごとの行を返す。対象月不明は「対象月未確認」に表示し、`todo_id=null`でも履歴から消さない。
-- Dashboard内の行で`API-PAY-001`を使って一件編集する。Payment編集はToDo期限・通知を自動更新しない。Record削除は対象を示してConfirmした後`API-PAY-002`で一件だけ行う。Cancelでは変更しない。
-- ToDoを削除した場合もPayment recordは残し、ToDoとのLinkだけを外す。ToDoに所有されるInvoice imageは既存の削除規則に従う。Recordだけの削除ではToDoとImageを残し、ImageのRecord Linkだけを外す。
-- 行に保存済み`invoice_image_id`がある時だけ「画像を表示」を出し、押した時に`API-IMG-002`から5分URLを取得してInline表示する。期限切れは再取得し、表示Errorと保存ErrorのRetryを混同しない。
-- AI Candidate保存で作成したPayment recordはToDoと同じTransactionに属し、Bills上部のPayment historyへ表示する。Task Plan combo内の各`payment_detected=true` Candidateは各ToDoに一件ずつLinkし、同じIdempotency-Keyの再送では増えない。
+- Homeでは対象月のPayment aggregateだけを表示し、個別Record行・history・totalは表示しない。`paid_by_user`はUserの記録であり銀行確認ではない。
+- Bills（`SCR-PAY-001`）のPayment historyはページ末尾に置き、`paid_by_user` Recordを一件ずつ表示する。単体DeleteまたはDelete allを確認後に`API-PAY-002`で行う。history RecordのEdit UIは設けない。
+- Delete allは全ページから取得した`paid_by_user` Record snapshotだけを逐次削除する。Planとlinked ToDoは残し、Planに紐付く削除済み月のCheckは未記録に戻る。失敗時は処理済み件数を表示し、残存Recordを再取得する。
+- 同じ月・同じ種類のPayment recordを1つにまとめない。Payment stateは`unpaid`、`paid_by_user`、`unconfirmed`を区別し、`paid_at`はUserの記録時刻とする。
+- Homeの月次summaryは`payment_summary`から0件・全件`paid_by_user`・未記録ありを区別し、銀行や支払先の確認と誤認させない。
+- Payment planの追加はMonthly board Headerから行い、PlanごとのEdit/Deleteは各rowに置く。EditはModalでplan name、Category、Payment method、start/end monthを編集する。Deleteは確認し、過去Payment recordは削除しない。
+- Monthly board Progressの分母は当月に有効なPlan数、分子は同月に`paid_by_user`のRecordがあるPlan数だけとする。
+- ToDoを削除した場合もPayment recordは残し、ToDoとのLinkだけを外す。ToDoに所有されるInvoice imageは既存の削除規則に従う。Recordだけの削除ではToDoとImageを残す。
+- Invoice imageの保存は任意。保存ErrorのRetryは`MOD-TODO-001`からだけ行う。AI Candidate保存で作成したPayment recordはToDoと同じTransactionに属し、Bills historyへ表示される。Task Plan combo内の各`payment_detected=true` Candidateは各ToDoに一件ずつLinkし、同じIdempotency-Keyの再送では増えない。
 
 ### 9.3 Bills・定期支払管理
 
-> Bills上部のPayment historyは、Scheduleの月セルと同じ`payment_record` Occurrenceを表示する。Bills Checkと支払いToDo完了は同じOccurrenceを更新し、関連ToDoも一度の操作で同期する。
+> Bills末尾のPayment historyとMonthly boardの月セルは同じ`payment_record` Occurrenceを表示する。Bills Checkと支払いToDo完了は同じOccurrenceを更新し、関連ToDoも一度の操作で同期する。
 - Scheduleに紐付く月セルは`payment_records.payment_schedule_id`でOccurrenceを参照する。Bills Checkは`paid_by_user`と`paid_at`を同じRecordへ保存する。
 - `paid_by_user`への更新は銀行、Combiniまたは支払先の確認を意味しない。支払いToDoが紐付いている場合だけ、同じ操作でToDoを完了する。
 
 - Main navigationの`Bills`から`SCR-PAY-001`を開く。
-- Userは支払予定を、表示名、Category、Payment method、管理開始月、終了予定月で作成・削除できる。`Payment method`は`convenience_store/bank_transfer/automatic_card/other`とする。
-- BillsはCategoryごとに分け、横方向の月Boardで各月の未確認・User記録済みを表示する。
+- Monthly board HeaderからPlanを追加する。各Plan rowにEdit/Deleteを置き、Edit Modalで表示名、Category、Payment method、開始月、終了月を変更できる。`Payment method`は`convenience_store/bank_transfer/automatic_card/other`とする。
+- Plan DeleteはConfirmし、PlanだけをBoardから外して過去RecordはHistoryに残す。独立したManage plans sectionは作らない。
+- 横方向の月Boardで各月の未確認・User記録済みを表示する。Progressは現在月だけのActive planと`paid_by_user` Recordから計算する。
 - Userが月をCheckした時だけ`paid_by_user`相当の記録と`paid_at`を保存する。Checkは銀行、Combiniまたは支払先の確認を意味しない。
 - 実際の支払証跡画像の撮影・保存は現Batchでは対象外とし、将来の別決定までUIから提供しない。
 - `payment_schedule_id=null`のPayment recordはBillsに「Suggested recurring plan」として表示する。選択は既存Schedule formの表示名・Category・管理開始月をRecordから事前入力するだけで、APIを呼ばない。UserがSaveを押した時だけ`API-PAY-004`でScheduleを作成し、成功後に`API-PAY-001`で元RecordへSchedule IDをLinkする。Link失敗時も作成済みScheduleは削除せず、再試行しないActionable Errorを表示する。Recurringの推測、未来月の自動生成、AI呼出しは行わない。
+- Payment historyはページ末尾に置き、完了済み`paid_by_user` Recordだけを表示する。Record単体DeleteとDelete allをConfirmする。Delete allは全pagination pageを取得し、Plan/ToDoを保持する。削除失敗時は部分結果を示して残存一覧を再取得する。History itemにはEdit actionを表示しない。
 
 ## 10. FLOW-ACCOUNT-001 - Profile・Notification・削除
 
@@ -341,12 +354,23 @@ graph LR
 | Permission/API失敗 | Permission、Token取得、Device APIのErrorは保存・画面遷移をBlockしない。`undetermined`/`unavailable`はClient側に保持し、`denied`と偽装しない。 |
 | Permission拒否/取消 | `denied`はTokenなしでDeviceを登録してBackendにRevokeさせ、ToDo保存、完了、履歴確認は利用できる。ProfileにOS設定への案内を出す。 |
 | App setting OFF/ON | OFFは`API-NOTIF-002`で未送信/Retry待ちをCancel。ONはOS Permission/Tokenが有効な場合だけ未来の予定を対象とする。 |
-| ToDo/Task Plan notification | Task Plan combo保存時はGoalと選択Subtaskへ同じopt-in設定を適用する。保存後はToDoごとに独立編集できる。既定lead-dayは`[3,1]`、選択肢は`[1,3,7]`から最大2件、送信時刻は09:00 JST固定。Profile App settingはMaster switchとして別管理する。 |
+| ToDo/Task Plan notification | MOD-TODO-001のTask Plan reviewにunchecked-default checkboxを表示する。未選択時は`POST /task-plans`から`notification`を省略し、選択時は`{ enabled: true, lead_days: [3,1] }`を付けてGoalと選択Subtaskへ同一設定をatomic適用する。Helper textは期限3日前・1日前の09:00 JSTを示す。保存後は各ToDo行のReminder settingsから対象`todo_id`だけを`PATCH /todos/{id}`で更新する。失敗時は設定Draftを保持してModalを開いたままErrorを表示する。Profile App settingはMaster switch、OS Permissionとは別管理する。 |
 | ToDo期限変更・完了・削除 | 未送信/Retry待ちをCancelし、期限変更だけ新期限の未来の3日前/1日前を再計算する。FCM受理済みPushは取消不能。 |
 | 09:00 JSTの予定日 | 未完了・期限あり・App/OS許可・有効DeviceだけをDevice別に送る。一時Errorは同日最大3試行。過期ToDoにはPushしない。 |
 | Pushを開く | `todo_id`から最新状態を取得し、有効ToDoなら`MOD-TODO-001`を開く。削除済み/権限なしなら`SCR-HOME-001`に戻して現在状態を表示する。 |
 
 FCMのMessage IDはProvider受理を示し、端末に表示された証拠ではない。Foreground/Background/通知Previewの実機動作は`KRL-TS-001`で検証する。独立Notification Screenは作らない。
+
+### 10.3 UI language・利用ポリシー
+
+| タイミング | 動作 |
+|---|---|
+| 初回/`auto` | `expo-localization`のDevice locale優先順から最初の対応言語`ja/vi/my/ne/id/km`を選ぶ。対応localeがない場合は`ja`を使う。AndroidではApp復帰時にDevice localeを再取得する。 |
+| Languageを手動選択 | Profileから`PATCH /api/v1/me`の`ui_language`を保存する。User preferenceはDevice localeより優先し、保存失敗時は有効設定を変更しない。 |
+| Device languageへ戻す | `ui_language: auto`を保存し、Device locale追従へ戻す。 |
+| Usage policyを開く | ProfileのLinkから`SCR-POLICY-001`を開き、Draft表示を常時出す。CloseでProfileへ戻る。 |
+
+UI language codeはAI explanation languageのcodeと別管理する。日本語UIは`ja`、AI explanationの簡単な日本語は`ja_simple`を使う。利用ポリシー文面はReview前のDraftとし、正式な規約として表示しない。
 
 ### 10.2 アカウント削除
 
@@ -400,8 +424,11 @@ graph LR
 | `SCR-HOME-001` | Bills navigation | Authenticated User | `SCR-PAY-001` | `Bills`を開く |
 | `SCR-PAY-001` | Payment schedule create/edit/delete | Record Owner | 同ScreenのForm/Confirm/結果state | `API-PAY-003`～`API-PAY-006` |
 | `SCR-HOME-001` | 画像を表示 | 保存済みImage IDあり | 同ScreenのInline image state | `API-IMG-002`を開く時に呼ぶ。期限切れなら再取得 |
-| `SCR-TODO-001` | Row select | Row exists | `MOD-TODO-001` | ToDoを編集 |
-| `MOD-TODO-001` | Due edit / Complete / Delete | Owner operation succeeds | 同ModalまたはToDo一覧 | 未送信NotificationをCancel。Due editは未来の予定だけ再計算 |
+| `SCR-TODO-001` | Goal disclosure | Task Plan group exists | 同ScreenのExpanded/Collapsed state | ToDo一覧内でGroupを展開/折りたたむ |
+| `SCR-TODO-001` | Complete | ToDo is open | 同ScreenのList | 完了後Listを再取得し、未送信Reminderを停止 |
+| `SCR-TODO-001` | More / Close / Android Back | ToDo row exists | 同ScreenのAction modal / List | Edit、条件付きReminder settings、Deleteを表示し、Close/Backで戻る |
+| `SCR-TODO-001` | More -> Edit / Delete | Selected ToDo | 同ScreenのEdit form / Delete confirm | Editは同Screenで保存。Deleteは確認後にOwner APIを呼ぶ |
+| `SCR-TODO-001` | More -> Reminder settings | ToDo is open and has due date | `MOD-TODO-002` | 対象ToDoだけを編集し、保存後にListを再取得 |
 | `SCR-PROFILE-001` | Notification OFF/ON | Save success | 同Screen | `API-NOTIF-002`で更新し、OS Permissionとは別状態を表示 |
 | Push tap | `todo_id`を再取得 | 有効ToDo | `MOD-TODO-001` | 現在のToDoを表示。Pushの旧本文を正としない |
 | Push tap | `todo_id`を再取得 | 削除済み/権限なし | `SCR-HOME-001` | 現在状態を表示。古いPushからデータを復元しない |
@@ -463,3 +490,10 @@ graph LR
 | 2.2 | 2026/11/18 | Stage 6 P2D-B: 未Link PaymentのBills提案、明示的なSave後のSchedule作成と元Record Link、Link失敗時の非破壊Errorを追加。 |
 | 2.3 | 2026/11/18 | Stage 7 Batch 7-A: Task Plan comboの通知設定一括適用と保存後のToDo個別編集、Profile Master switchとの分離を追加。 |
 | 2.4 | 2026/11/19 | Challenge確認済みの保存成功後Notification trigger（manual ToDo、通常/partial Candidate、Task Plan）、User+Installation一回Prompt、後続saveのsilent sync、failure/partial 0の非Prompt、Permission/API非Block、deniedのTokenなしRevokeおよびundetermined/unavailableのClient保持を反映。FCM/APNs実機送信の実装完了は宣言しない。 |
+| 2.5 | 2026/11/19 | Stage 7-D: Task Plan通知checkboxの未選択既定、未選択時のnotification省略、選択時の固定`[3,1]` payloadとGoal/選択Subtaskへのatomic適用を明記。 |
+| 2.6 | 2026/11/20 | Stage 7-D small batch: FLOW-TODO-002 §9.1に、完了状態にかかわらないToDo別Opt-inラベルと配信/端末受信、Profile/OS状態との区別を追加。 |
+| 3.0 | 2026/11/20 | ProfileでのDevice locale追従/6言語手動設定、`auto` API保存、Draft利用ポリシーへの画面遷移を追加。 |
+| 2.7 | 2026/11/20 | Stage 7-D small batch: ToDo行から対象一件のReminder settingsを開き、保存値/default、1〜2 lead-days、09:00 JST、PATCH成功再取得と失敗Draft保持を追加。 |
+| 2.8 | 2026/11/20 | Stage 8 UX Batch 1: HomeをToDo previewと月次Payment aggregateに絞り、Payment historyをHomeから除外。個別Record操作の移動先はTBD。 |
+| 2.9 | 2026/11/20 | Stage 8 UX Batch 2: BillsのProgressを当月に限定し、Monthly board Header/rowからPlan CRUD、末尾Historyの単体/Delete allをConfirm付きで行うFlowへ更新。 |
+| 3.1 | 2026/11/20 | SCR-TODO-001のGoal/Subtask hierarchyとAPI progress、Completed/期限なしToDoのReminder UI条件、More action modalのClose/Android Backを反映。 |

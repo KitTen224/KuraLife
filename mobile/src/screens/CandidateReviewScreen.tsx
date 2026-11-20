@@ -11,6 +11,7 @@ import { Card, Field, IconButton, PrimaryButton, SecondaryButton, StateMessage }
 import { formatDate } from '../utils/format';
 import { colors, styles } from '../theme';
 import { syncAfterFirstTodoSave } from '../notifications/device';
+import { getTaskPlanNotificationPreference } from '../notifications/taskPlanPreference';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CandidateReview' | 'ProposedTaskCombo'>;
 
@@ -88,6 +89,7 @@ export function CandidateReviewScreen({ navigation }: Props) {
   const { token, user, signOut } = useAuth();
   const { result, analysisSessionId, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset } = useDocumentFlow();
   const [saving, setSaving] = useState(false);
+  const [taskPlanNotificationsEnabled, setTaskPlanNotificationsEnabled] = useState(false);
   const [error, setError] = useState<string>();
   const [addFormOpen, setAddFormOpen] = useState(false);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
@@ -195,11 +197,13 @@ export function CandidateReviewScreen({ navigation }: Props) {
     setSaving(true);
     setError(undefined);
     try {
+      const notification = getTaskPlanNotificationPreference(taskPlanNotificationsEnabled);
       await api.taskPlans.create(token, {
         title: result.task_plan.title,
         document_type_code: result.task_plan.document_type_code,
         document_importance_code: result.task_plan.document_importance_code,
         due_at: result.task_plan.due_at,
+        ...(notification ? { notification } : {}),
         goal: {
           title: goal.title,
           action: goal.action,
@@ -259,6 +263,15 @@ export function CandidateReviewScreen({ navigation }: Props) {
     <Text style={styles.subtitle}>The goal and its subtasks form one package. Select the package together; you can adjust the subtask details after selecting it.</Text>
     <Card><Text style={{ color: colors.ink, fontWeight: '700' }}>{result.task_plan.title}</Text><Text style={styles.muted}>Document importance: {result.task_plan.document_importance_code}</Text><Text style={styles.muted}>{result.task_plan.due_at ? `Document deadline: ${formatDate(result.task_plan.due_at)}` : 'Document deadline: not confirmed'}</Text></Card>
     {error ? <StateMessage message={error} /> : null}
+    <View style={{ gap: 4 }}>
+      <Pressable accessibilityRole="checkbox" accessibilityLabel="Enable Task Plan reminders" accessibilityState={{ checked: taskPlanNotificationsEnabled, disabled: saving }} disabled={saving} onPress={() => setTaskPlanNotificationsEnabled((enabled) => !enabled)} style={{ alignItems: 'center', flexDirection: 'row', gap: 10, minHeight: 44 }}>
+        <View style={{ alignItems: 'center', borderColor: taskPlanNotificationsEnabled ? colors.primary : colors.muted, borderRadius: 4, borderWidth: 2, height: 22, justifyContent: 'center', width: 22 }}>
+          {taskPlanNotificationsEnabled ? <View style={{ backgroundColor: colors.primary, height: 12, width: 12 }} /> : null}
+        </View>
+        <Text style={{ color: colors.ink, flex: 1, fontWeight: '700' }}>Enable reminders for this Task Plan</Text>
+      </Pressable>
+      <Text style={styles.muted}>Reminders are sent 3 and 1 day before the due date at 09:00 JST. The Profile app setting remains the master switch.</Text>
+    </View>
     <TaskPlanCard goal={goal} subtasks={subtasks} selected={planSelected} saved={taskPlanKeys.every((key) => savedCandidateKeys.includes(key))} draftFor={draftFor} deadline={result.task_plan.due_at} onToggle={() => toggleCandidateGroup(taskPlanKeys)} onChange={(candidateKey, draft) => updateCandidateDraft(candidateKey, draft)} onRemove={(candidateKey) => Alert.alert('Remove subtask?', 'This removes the subtask from this local combo. It is not saved yet.', [{ text: 'Keep', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => removeCandidate(candidateKey) }])} onMove={moveSubtask} />
     <SecondaryButton label={addFormOpen ? 'Close add-subtask form' : 'Add subtask'} onPress={() => { setAddFormOpen((open) => !open); setAddError(undefined); }} disabled={saving} />
     {addFormOpen ? <Card>

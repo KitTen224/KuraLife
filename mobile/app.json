@@ -30,7 +30,8 @@
         {
           "cameraPermission": "Allow KuraLife to use your camera to capture document pages."
         }
-      ]
+      ],
+      "expo-localization"
     ]
   }
 }

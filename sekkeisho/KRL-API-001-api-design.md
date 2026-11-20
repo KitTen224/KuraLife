@@ -2,8 +2,8 @@
 document_id: KRL-API-001
 document_name: API設計書（Web API）
 project_name: KuraLife
-version: 0.20
-date: 2026/11/19
+version: 0.21
+date: 2026/11/20
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | API設計書（Web API） |
 | 文書コード | KRL-API-001 |
-| バージョン | 0.20 |
-| 作成日 | 2026/11/19 |
+| バージョン | 0.21 |
+| 作成日 | 2026/11/20 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -323,7 +323,7 @@ Quality `NG`、Production quota超過、Providerへ送信する前のValidation 
 
 #### API-PROFILE-001 / 002
 
-`GET/PATCH /api/v1/me`では`display_name`をStringまたは`null`で扱う。`PATCH`で省略した場合は既存値を維持し、`null`または空白だけを指定した場合は`NULL`へ更新する。非空値はTrim後1-80文字でValidationする。Name未設定でもProfile、Dashboard、ToDoを使用できる。`ui_language`とAI説明言語は別項目として扱う。
+`GET /api/v1/me`のUser summaryは`display_name`と`ui_language`を返す。`PATCH /api/v1/me`は両fieldを独立して更新し、省略fieldは維持する。`display_name`はStringまたは`null`で、`null`/空白だけなら`NULL`へ、非空値はTrim後1-80文字へ正規化する。`ui_language`は`auto/ja/vi/my/ne/id/km`のいずれかで、`auto`はDevice localeに追従する。従来のProfile初期値`ja`は移行時に`auto`へ変更する。AI説明言語`ja_simple/vi/my/ne/id/km`とは別項目で、UIの日本語codeは`ja`を使用する。UI languageの有効値以外は422とする。
 
 #### API-IMG-001 - Invoice image
 
@@ -400,7 +400,7 @@ changing the MVP boundary:
   Issued tokens have an explicit 30-day `expires_at`; web sessions are not the
   native mobile API authentication boundary.
 - Register and profile responses expose only the public user summary
-  (`user_id`, normalized `email`, `display_name`, `account_status`) and the
+  (`user_id`, normalized `email`, `display_name`, `ui_language`, `account_status`) and the
   access-token fields required at register/login. Password hashes and token
   records are never serialized.
 - Validation errors use `422 VALIDATION_ERROR`; duplicate normalized email uses
@@ -478,6 +478,7 @@ changing the MVP boundary:
 
 | 0.10 | 2026/11/09 | Stage 2 Authentication/Profile contract: Sanctum bearer token expiry, auth/profile endpoints, error codes, rate-limit boundary and account-deletion deferral. |
 | 0.11 | 2026/11/09 | Stage 3 manual ToDo/Payment CRUD, Dashboard summary, date-only due logic, pagination and ownership contract. |
+| 0.21 | 2026/11/20 | Profile APIにUI languageの`auto/ja/vi/my/ne/id/km`更新とsummary返却を追加。Device locale追従、旧`ja`初期値移行、AI explanation languageとのcode分離を定義。 |
 | 0.9 | 2026/11/06 | `FR-SEC-001`を参照するPrivacy Review request、Backend再検証、Provider前拒否、Privacy traceabilityを追加。検出・Masking・Block範囲は`PROPOSED/TBD`。 |
 
 | Version | Date | 内容 |
