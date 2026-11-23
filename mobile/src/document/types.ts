@@ -16,7 +16,7 @@ export const DOCUMENT_TYPES: DocumentTypeOption[] = [
   { code: 'official_notice', label: 'Official notice', description: 'Letters and notices from a government or public office.', maskFields: ['Full name', 'Address', 'Individual number', 'Bank account number'] },
   { code: 'payment_notice', label: 'Payment notice', description: 'Invoices, bills and payment-related documents.', maskFields: ['Full name', 'Address', 'Customer or account number', 'Payment reference'] },
   { code: 'residence_document', label: 'Residence document', description: 'A residence card or other identity-related document.', maskFields: ['Full name', 'Address', 'Document number', 'Date of birth'] },
-  { code: 'school_document', label: 'School document', description: 'School notices, forms and student-related documents.', maskFields: ['Student name', 'Student number', 'Address', 'Guardian contact'] },
+  { code: 'school_document', label: 'School document', description: 'School notices, forms and student-related documents.', maskFields: ['Student name', 'Student ID', 'Class'] },
   { code: 'other', label: 'Other document', description: 'A document that does not fit the examples above.', maskFields: ['Name', 'Address', 'Personal ID', 'Account or reference number'] },
 ];
 

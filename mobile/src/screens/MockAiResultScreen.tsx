@@ -1,16 +1,20 @@
 import { useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useDocumentFlow } from '../document/DocumentFlowContext';
 import type { RootStackParamList } from '../navigation/types';
-import { Card, PrimaryButton, SecondaryButton, StateMessage } from '../components/Ui';
-import { colors, styles } from '../theme';
+import { StateMessage } from '../components/Ui';
+import { colors } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MockAiResult'>;
 
+
 export function MockAiResultScreen({ navigation }: Props) {
+  const insets = useSafeAreaInsets();
   const { token } = useAuth();
   const { result, analysisSessionId, reset } = useDocumentFlow();
   const [originalTextOpen, setOriginalTextOpen] = useState(false);
@@ -29,14 +33,101 @@ export function MockAiResultScreen({ navigation }: Props) {
     { text: 'Close', onPress: () => { void closeAndLeave(); } },
   ]);
 
-  if (!result) return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><StateMessage message="No analysis result is available." actionLabel="Start again" onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView>;
+  if (!result) return <SafeAreaView edges={[]} style={screenStyles.safe}><StatusBar style="light" /><ScrollView style={screenStyles.canvas} contentContainerStyle={[screenStyles.content, { paddingTop: insets.top + 20 }]}><StateMessage message="No analysis result is available." actionLabel="Start again" onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView></SafeAreaView>;
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <Text style={styles.title}>AI explanation</Text>
-    <Card><Text style={{ color: colors.primary, fontWeight: '800' }}>{result.mock ? 'MOCK DATA — no external AI call' : 'BACKEND ANALYSIS'}</Text><Text style={styles.muted}>{result.mock ? 'This is a local fixture. It is not a legal conclusion, translation guarantee or image-quality assessment.' : 'Review the backend analysis carefully before saving any ToDo.'}</Text><View style={{ alignItems: 'flex-start', flexDirection: 'row', gap: 8, justifyContent: 'space-between' }}><Text style={{ color: colors.ink, flex: 1, fontSize: 18, fontWeight: '700' }}>{result.document_type}</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}><Text style={{ backgroundColor: colors.canvas, borderColor: colors.line, borderRadius: 12, borderWidth: 1, color: colors.ink, fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 5 }}>Document</Text><Text style={{ backgroundColor: colors.canvas, borderColor: colors.line, borderRadius: 12, borderWidth: 1, color: colors.ink, fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 5 }}>{importanceLabel}</Text></View></View><Text style={styles.muted}>Explanation language: {result.explanation_language}</Text></Card>
-    <Card><Text style={{ color: colors.ink, fontSize: 19, fontWeight: '700' }}>Explanation</Text><Text style={{ color: colors.ink, fontSize: 17, lineHeight: 27 }}>{result.explanation}</Text>{result.next_steps.length > 0 ? <View style={{ gap: 6 }}><Text style={{ color: colors.ink, fontWeight: '800' }}>Next steps</Text>{result.next_steps.map((step) => <Text key={step} style={styles.muted}>• {step}</Text>)}</View> : null}{result.cautions.length > 0 ? <View style={{ gap: 6 }}><Text style={{ color: colors.ink, fontWeight: '800' }}>Cautions</Text>{result.cautions.map((caution) => <Text key={caution} style={styles.muted}>• {caution}</Text>)}</View> : null}{result.warning ? <Text style={styles.error}>{result.warning}</Text> : null}<Pressable accessibilityRole="button" accessibilityLabel="View original extracted text" onPress={() => setOriginalTextOpen(true)} style={{ alignSelf: 'flex-end', paddingTop: 12 }}><Text style={{ color: colors.primary, fontWeight: '700' }}>View original text ↓</Text></Pressable></Card>
-    <Modal visible={originalTextOpen} transparent animationType="slide" onRequestClose={() => setOriginalTextOpen(false)}><View style={{ backgroundColor: 'rgba(15, 23, 42, 0.45)', flex: 1, justifyContent: 'flex-end' }}><View style={{ backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 12, maxHeight: '78%', padding: 20 }}><View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}><Text style={{ color: colors.ink, fontSize: 18, fontWeight: '700' }}>Original extracted text</Text><Pressable accessibilityRole="button" accessibilityLabel="Close original extracted text" onPress={() => setOriginalTextOpen(false)}><Text style={{ color: colors.ink, fontSize: 22, fontWeight: '800' }}>×</Text></Pressable></View><ScrollView><Text style={styles.muted}>{result.original_text_sample ? 'This text was returned for review. It is not saved as durable user data.' : 'The analysis endpoint did not return original OCR text for this result.'}</Text><Text style={{ color: colors.ink, lineHeight: 23 }}>{result.original_text_sample || 'No original text is available.'}</Text></ScrollView></View></View></Modal>
-    {result.candidates.length === 0 ? <StateMessage message="No action candidates were returned. You can close this result without creating a ToDo." /> : <PrimaryButton label={result.task_plan ? 'Review proposed task combo' : 'Review action candidates'} onPress={() => navigation.navigate(result.task_plan ? 'ProposedTaskCombo' : 'CandidateReview')} />}
-    <SecondaryButton label="Close" onPress={close} />
-  </ScrollView>;
+  const isLocalSample = result.mock;
+  const candidateActionLabel = result.task_plan ? 'Review proposed task plan' : 'Review action candidates';
+
+  return <SafeAreaView edges={[]} style={screenStyles.safe}>
+    <StatusBar style="light" />
+    <ScrollView style={screenStyles.canvas} contentContainerStyle={[screenStyles.content, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
+      <View style={[screenStyles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={screenStyles.headerCopy}>
+          <Text style={screenStyles.eyebrow}>{isLocalSample ? 'MOCK AI' : 'AI EXPLANATION'}</Text>
+          <Text style={screenStyles.headerTitle}>AI explanation</Text>
+          <Text style={screenStyles.headerSubtitle}>Review the explanation and any proposed actions.</Text>
+        </View>
+        <View pointerEvents="none" style={screenStyles.headerWave} />
+      </View>
+
+
+      <View style={screenStyles.card}>
+        <Text style={screenStyles.sectionLabel}>DOCUMENT</Text>
+        <Text style={screenStyles.documentTitle}>{result.document_type}</Text>
+        <View style={screenStyles.metaRow}>
+          <View style={screenStyles.meta}><Text style={screenStyles.metaText}>Importance · {importanceLabel}</Text></View>
+          <View style={screenStyles.meta}><Text style={screenStyles.metaText}>{result.page_count} {result.page_count === 1 ? 'page' : 'pages'}</Text></View>
+        </View>
+        <Text style={screenStyles.fieldLabel}>Explanation language</Text>
+        <Text style={screenStyles.fieldValue}>{result.explanation_language}</Text>
+        {result.task_plan ? <><Text style={screenStyles.fieldLabel}>Proposed task plan</Text><Text style={screenStyles.fieldValue}>{result.task_plan.title}</Text></> : null}
+      </View>
+
+      <View style={screenStyles.card}>
+        <Text style={screenStyles.sectionTitle}>Explanation</Text>
+        <Text style={screenStyles.body}>{result.explanation}</Text>
+        {result.next_steps.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>Next steps</Text>{result.next_steps.map((step) => <Text key={step} style={screenStyles.listItem}>•  {step}</Text>)}</View> : null}
+        {result.cautions.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>Cautions</Text>{result.cautions.map((caution) => <Text key={caution} style={screenStyles.listItem}>•  {caution}</Text>)}</View> : null}
+        {result.missing_fields.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>Missing fields</Text><Text style={screenStyles.listItem}>{result.missing_fields.join(' · ')}</Text></View> : null}
+        {result.warning ? <Text style={screenStyles.warning}>{result.warning}</Text> : null}
+        {result.candidates.length === 0 ? <Text style={screenStyles.noCandidates}>No action candidates were returned.</Text> : null}
+        <Pressable accessibilityRole="button" accessibilityLabel="View original extracted text" onPress={() => setOriginalTextOpen(true)} style={screenStyles.originalLink}><Text style={screenStyles.linkText}>View original text ↓</Text></Pressable>
+      </View>
+
+      {result.candidates.length > 0 ? <Pressable accessibilityRole="button" onPress={() => navigation.navigate(result.task_plan ? 'ProposedTaskCombo' : 'CandidateReview')} style={screenStyles.primaryButton}><Text style={screenStyles.primaryButtonText}>{candidateActionLabel}</Text></Pressable> : null}
+      <Pressable accessibilityRole="button" onPress={close} style={screenStyles.secondaryButton}><Text style={screenStyles.secondaryButtonText}>Close</Text></Pressable>
+    </ScrollView>
+
+    <Modal visible={originalTextOpen} transparent animationType="slide" onRequestClose={() => setOriginalTextOpen(false)}>
+      <View style={screenStyles.modalScrim}>
+        <View style={screenStyles.modalSheet}>
+          <View style={screenStyles.modalHeading}>
+            <Text style={screenStyles.modalTitle}>Original extracted text</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close original extracted text" onPress={() => setOriginalTextOpen(false)} style={screenStyles.modalClose}><Text style={screenStyles.modalCloseText}>×</Text></Pressable>
+          </View>
+          <ScrollView><Text style={screenStyles.supporting}>{result.original_text_sample ? 'This text was returned for review. It is not saved as durable user data.' : 'The analysis endpoint did not return original OCR text for this result.'}</Text><Text style={screenStyles.originalText}>{result.original_text_sample || 'No original text is available.'}</Text></ScrollView>
+        </View>
+      </View>
+    </Modal>
+  </SafeAreaView>;
 }
+
+const screenStyles = StyleSheet.create({
+  safe: { backgroundColor: '#1A73E8', flex: 1 },
+  canvas: { backgroundColor: '#F4F8FE', flex: 1 },
+  content: { gap: 14, paddingBottom: 24, paddingHorizontal: 16 },
+  header: { backgroundColor: '#1A73E8', backgroundImage: 'linear-gradient(120deg, #095CBF 0%, #1A73E8 62%, #43A5F7 100%)', marginHorizontal: -16, marginBottom: 0, minHeight: 154, overflow: 'hidden', paddingBottom: 30, paddingHorizontal: 20 },
+  headerCopy: { maxWidth: 360, zIndex: 1 },
+  eyebrow: { color: '#DDEEFF', fontSize: 12, fontWeight: '800', letterSpacing: 1.1 },
+  headerTitle: { color: colors.white, fontSize: 27, fontWeight: '800', marginTop: 5 },
+  headerSubtitle: { color: '#EAF5FF', fontSize: 14, lineHeight: 20, marginTop: 4, maxWidth: 330 },
+  headerWave: { backgroundColor: '#F4F8FE', borderTopLeftRadius: '65%', borderTopRightRadius: '70%', bottom: -22, height: 34, left: '-10%', position: 'absolute', transform: [{ rotate: '-2deg' }], width: '120%' },
+  card: { backgroundColor: '#FFFFFF', borderColor: '#D9E5F2', borderRadius: 14, borderWidth: 1, gap: 10, padding: 16 },
+  sectionLabel: { color: '#65758B', fontSize: 12, fontWeight: '800', letterSpacing: 0.8 },
+  documentTitle: { color: '#142033', fontSize: 21, fontWeight: '800', lineHeight: 28 },
+  metaRow: { alignItems: 'flex-start', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  meta: { backgroundColor: '#F3F7FC', borderColor: '#DCE8F6', borderRadius: 8, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 6 },
+  metaText: { color: '#34465D', fontSize: 12, fontWeight: '700' },
+  fieldLabel: { color: '#65758B', fontSize: 13, fontWeight: '700', marginTop: 3 },
+  fieldValue: { color: '#142033', fontSize: 15, fontWeight: '600', lineHeight: 22 },
+  sectionTitle: { color: '#142033', fontSize: 20, fontWeight: '800', lineHeight: 26 },
+  body: { color: '#24354B', fontSize: 16, lineHeight: 25 },
+  listSection: { gap: 5, marginTop: 3 },
+  listItem: { color: '#34465D', fontSize: 14, lineHeight: 21 },
+  warning: { backgroundColor: '#FFF7E8', borderLeftColor: '#E4A11B', borderLeftWidth: 3, color: '#694C12', fontSize: 13, lineHeight: 19, marginTop: 2, padding: 10 },
+  originalLink: { alignSelf: 'flex-end', paddingTop: 4 },
+  linkText: { color: '#176BCE', fontSize: 14, fontWeight: '700' },
+  supporting: { color: '#52647A', fontSize: 14, lineHeight: 20 },
+  noCandidates: { color: '#52647A', fontSize: 13, lineHeight: 19 },
+  primaryButton: { alignItems: 'center', backgroundColor: '#1A73E8', borderRadius: 12, justifyContent: 'center', minHeight: 52, paddingHorizontal: 16 },
+  primaryButtonText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  secondaryButton: { alignItems: 'center', backgroundColor: '#FFFFFF', borderColor: '#1A73E8', borderRadius: 12, borderWidth: 1.5, justifyContent: 'center', minHeight: 50 },
+  secondaryButtonText: { color: '#176BCE', fontSize: 15, fontWeight: '700' },
+  modalScrim: { backgroundColor: 'rgba(15, 23, 42, 0.45)', flex: 1, justifyContent: 'flex-end' },
+  modalSheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, gap: 12, maxHeight: '78%', padding: 20 },
+  modalHeading: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
+  modalTitle: { color: '#142033', flex: 1, fontSize: 19, fontWeight: '800' },
+  modalClose: { alignItems: 'center', height: 40, justifyContent: 'center', width: 40 },
+  modalCloseText: { color: '#142033', fontSize: 28, fontWeight: '600' },
+  originalText: { color: '#24354B', fontSize: 15, lineHeight: 24, marginTop: 12 },
+});

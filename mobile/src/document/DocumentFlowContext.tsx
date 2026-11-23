@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { moveCandidateKey, toggleCandidateGroupKeys, type CandidateDraft } from './candidateFlow';
 import { movePageById } from './pageFlow';
 import { DEFAULT_MOCK_AI_MODE } from './aiMode';
@@ -23,6 +23,7 @@ type DocumentFlowContextValue = {
   movePage: (pageId: string, direction: 'up' | 'down') => void;
   setExplanationLanguage: (language: ExplanationLanguage) => void;
   confirmPrivacyReview: () => void;
+  requirePrivacyReview: () => void;
   setMockMode: (mode: MockAiMode) => void;
   setAnalysisSessionId: (sessionId: string | number | null) => void;
   setResult: (result: MockAiResult | null) => void;
@@ -42,6 +43,7 @@ const DocumentFlowContext = createContext<DocumentFlowContextValue | null>(null)
 
 export function DocumentFlowProvider({ children }: { children: React.ReactNode }) {
   const [pages, setPages] = useState<DocumentPage[]>([]);
+  const previousPagesRef = useRef(pages);
   const [documentType, setDocumentType] = useState<DocumentTypeCode | null>(null);
   const [explanationLanguage, setExplanationLanguage] = useState<ExplanationLanguage | null>(null);
   const [privacyReviewStatus, setPrivacyReviewStatus] = useState<'required' | 'confirmed'>('required');
@@ -53,16 +55,41 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
   const [selectedCandidateKeys, setSelectedCandidateKeys] = useState<string[]>([]);
   const [savedCandidateKeys, setSavedCandidateKeys] = useState<string[]>([]);
 
+  useEffect(() => {
+    const previous = previousPagesRef.current;
+    if (previous !== pages) {
+      const changed = previous.length !== pages.length || previous.some((page, index) => page !== pages[index]);
+      if (changed) setPrivacyReviewStatus('required');
+      previousPagesRef.current = pages;
+    }
+  }, [pages]);
+
   const addPage = useCallback((page: DocumentPage) => {
-    setPages((current) => (current.length >= MAX_DOCUMENT_PAGES ? current : [...current, page]));
+    setPages((current) => {
+      if (current.length >= MAX_DOCUMENT_PAGES) return current;
+      const usedIds = new Set(current.map((existing) => existing.id));
+      let id = page.id;
+      let suffix = 2;
+      while (usedIds.has(id)) {
+        id = `${page.id}-${suffix}`;
+        suffix += 1;
+      }
+      return [...current, id === page.id ? page : { ...page, id }];
+    });
   }, []);
 
   const replacePage = useCallback((pageId: string, page: DocumentPage) => {
-    setPages((current) => current.map((existing) => (existing.id === pageId ? page : existing)));
+    setPages((current) => {
+      const index = current.findIndex((existing) => existing.id === pageId);
+      if (index < 0 || current[index] === page) return current;
+      return current.map((existing) => (existing.id === pageId ? page : existing));
+    });
   }, []);
 
   const removePage = useCallback((pageId: string) => {
-    setPages((current) => current.filter((page) => page.id !== pageId));
+    setPages((current) => {
+      return current.filter((page) => page.id !== pageId);
+    });
   }, []);
 
   const movePage = useCallback((pageId: string, direction: 'up' | 'down') => {
@@ -70,6 +97,7 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const confirmPrivacyReview = useCallback(() => setPrivacyReviewStatus('confirmed'), []);
+  const requirePrivacyReview = useCallback(() => setPrivacyReviewStatus('required'), []);
   const ensureCandidateDraft = useCallback((candidateKey: string, draft: CandidateDraft) => {
     setCandidateDrafts((current) => current[candidateKey] ? current : { ...current, [candidateKey]: draft });
   }, []);
@@ -144,6 +172,7 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
     movePage,
     setExplanationLanguage,
     confirmPrivacyReview,
+    requirePrivacyReview,
     setMockMode,
     setAnalysisSessionId,
     setResult,
@@ -157,7 +186,7 @@ export function DocumentFlowProvider({ children }: { children: React.ReactNode }
     updateCandidateDraft,
     markCandidatesSaved,
     reset,
-  }), [pages, documentType, explanationLanguage, privacyReviewStatus, mockMode, analysisSessionId, result, reviewError, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, addPage, setDocumentType, replacePage, removePage, movePage, setExplanationLanguage, confirmPrivacyReview, setMockMode, setAnalysisSessionId, setResult, setReviewError, ensureCandidateDraft, toggleCandidate, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset]);
+  }), [pages, documentType, explanationLanguage, privacyReviewStatus, mockMode, analysisSessionId, result, reviewError, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, addPage, setDocumentType, replacePage, removePage, movePage, setExplanationLanguage, confirmPrivacyReview, requirePrivacyReview, setMockMode, setAnalysisSessionId, setResult, setReviewError, ensureCandidateDraft, toggleCandidate, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset]);
 
   return <DocumentFlowContext.Provider value={value}>{children}</DocumentFlowContext.Provider>;
 }

@@ -27,7 +27,7 @@ services:
     <<: *app-common
     ports:
       - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8000"
-    command: ["sh", "-lc", "exec php artisan serve --no-reload --host=0.0.0.0 --port=8000"]
+    command: ["sh", "-lc", "exec php -d upload_max_filesize=5M -d post_max_size=32M -d max_file_uploads=10 artisan serve --no-reload --host=0.0.0.0 --port=8000"]
     healthcheck:
       test:
         - CMD-SHELL
