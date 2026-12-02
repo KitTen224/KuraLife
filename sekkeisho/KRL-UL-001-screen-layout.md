@@ -2,8 +2,8 @@
 document_id: KRL-UL-001
 document_name: 基本設計書（画面）
 project_name: KuraLife
-version: 1.18
-date: 2026/11/20
+version: 1.19
+date: 2026/12/02
 author: TRUONG THI KIM THUONG
 group: ASIA UNITY
 status: Draft - implementation reference
@@ -16,8 +16,8 @@ status: Draft - implementation reference
 | プロジェクト名 | KuraLife |
 | 文書名 | 基本設計書（画面） |
 | 文書コード | KRL-UL-001 |
-| バージョン | 1.18 |
-| 作成日 | 2026/11/20 |
+| バージョン | 1.19 |
+| 作成日 | 2026/12/02 |
 | 作成者 | TRUONG THI KIM THUONG |
 | グループ名 | ASIA UNITY |
 | ステータス | Draft - implementation reference |
@@ -352,14 +352,15 @@ status: Draft - implementation reference
 
 ### 4.9 画面レイアウト（画面名：プロフィール、画面ID：SCR-PROFILE-001）
 
-**内容:** Account summary、Display name、UI language、OS permission、App setting、Notification schedule、Usage policy、Logout、Delete。
+**内容:** Gradient Profile header、masked email付きAccount summary、Display name、UI language、OS permission、App setting、Notification schedule、Usage policy、Logout、Delete。
 
 #### 項目説明
 
 | 項目ID | 部品 | 内容 | 入力可 |
 |---|---|---|:---:|
-| `profileTitle` | Text | Profile | — |
-| `accountSummary` | Card | Account情報 | — |
+| `profileTitle` | Gradient header | Profile、表示名、Account status、Initial avatarを表示 | — |
+| `accountSummary` | Header summary | Emailはlocal-partの先頭と末尾だけを表示し、中央をmaskする。短いlocal-part（3文字未満）は全体をmaskし、domainは表示する。 | — |
+| `profileEmail` | Text | 表示時のみEmailをmaskする。Auth/APIに使う元Emailは変更しない。 | — |
 | `profileDisplayNameInput` | Input | 表示名（任意）。空欄で保存すると未設定。 | ○ |
 | `profileUiLanguage` | Select list | `Device language (auto)`または日本語`ja`、Tiếng Việt`vi`、မြန်မာ`my`、नेपाली`ne`、Bahasa Indonesia`id`、ភាសាខ្មែរ`km`。初期値は端末の優先localeとし、手動選択はUser Profileへ保存 | ○ |
 | `profileUsagePolicyLink` | Link row | `SCR-POLICY-001`を開く | — |
@@ -371,7 +372,7 @@ status: Draft - implementation reference
 | `profileSaveButton` | Button | Setting保存 | — |
 | `deleteAccountButton` | Button | `MOD-AUTH-001`を開く | — |
 
-**機能説明:** UserがAccount、UI language、Notificationおよび利用ポリシーを確認する。UI languageの`auto`はDeviceの優先localeのうち最初に対応する言語を使い、対応言語がない場合は`ja`を使う。AI explanation languageの`ja_simple`とは異なる。
+**機能説明:** UserがAccount、UI language、Notificationおよび利用ポリシーを確認する。Profile上のEmail表示は先頭/末尾以外のlocal-partをmaskし、Account識別と認証/APIで使うEmail値は変更しない。UI languageの`auto`はDeviceの優先localeのうち最初に対応する言語を使い、対応言語がない場合は`ja`を使う。AI explanation languageの`ja_simple`とは異なる。
 
 **処理内容:** Setting取得 → OS PermissionとApp settingを別表示 → Name/Languageを保存。`display_name`と`ui_language`は`API-PROFILE-002`で独立更新する。手動Language selection後はUser Profile値を使用し、Device language選択時は`auto`を保存する。最初のToDo保存成功後にPermissionを要求し、許可なら`API-NOTIF-003`でDeviceを同期する。拒否・取消なら送信不可の理由と端末設定への案内を表示し、ToDoをBlockしない。App OFFは`API-NOTIF-002`で保存し、未送信Reminderを止める。Logout/Account切替時はDeviceをRevokeする。Rule日数の個別編集UIはMVPに追加しない。
 
@@ -527,3 +528,4 @@ status: Draft - implementation reference
 | 1.15 | 2026/11/20 | Stage 8 UX Batch 1: SCR-HOME-001からOverdue/Due soon summaryとPayment record詳細を外し、各ToDoの重要度ChipとUser記録ベースの月次支払状況へ変更。個別Record操作の移動先はTBD。 |
 | 1.16 | 2026/11/20 | Stage 8 UX Batch 2: SCR-PAY-001でProgressを当月だけに限定し、Plan CRUDをMonthly board Header/rowへ配置。Payment historyを末尾へ移し、paid record単体/Delete allのConfirmとModal編集を追加。 |
 | 1.18 | 2026/11/20 | ToDo listのTask Plan Goal/Subtask group、API進捗表示、Completed ToDoのReminder UI除外、More modalのClose/Android Backを同期。 |
+| 1.19 | 2026/12/02 | ProfileをGradient headerとAccount summaryに再構成し、画面表示だけEmail local-partの中央をmaskする。元Email/Auth/API値は変更しない。 |

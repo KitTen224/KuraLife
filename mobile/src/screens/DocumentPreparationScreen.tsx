@@ -8,6 +8,8 @@ import { useDocumentScannerCapture } from '../document/useDocumentScannerCapture
 import { DOCUMENT_AI_MODE } from '../document/aiMode';
 import { DOCUMENT_TYPES } from '../document/types';
 import type { RootStackParamList } from '../navigation/types';
+import { useUiLanguage } from '../localization/UiLanguageContext';
+import type { MessageKey } from '../localization/messages';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DocumentPreparation'>;
 const brand = '#1A73E8';
@@ -21,7 +23,19 @@ function IconTile({ name }: { name: keyof typeof icons }) {
   return <View style={s.tile}><Image accessible={false} source={icons[name]} style={s.icon} /></View>;
 }
 
+function documentTypeKey(code: string): MessageKey {
+  return code === 'official_notice' ? 'officialNotice' : code === 'payment_notice' ? 'paymentNotice' : code === 'residence_document' ? 'residenceDocument' : code === 'school_document' ? 'schoolDocument' : 'otherDocument';
+}
+
+const maskFieldKeys: Record<string, MessageKey> = {
+  'Full name': 'fullName', Address: 'address', 'Individual number': 'individualNumber', 'Bank account number': 'bankAccountNumber',
+  'Customer or account number': 'customerAccountNumber', 'Payment reference': 'paymentReference', 'Document number': 'documentNumber',
+  'Date of birth': 'dateOfBirth', 'Student name': 'studentName', 'Student ID': 'studentId', Class: 'className',
+  Name: 'fullName', 'Personal ID': 'personalId', 'Account or reference number': 'accountReference',
+};
+
 export function DocumentPreparationScreen({ navigation }: Props) {
+  const { t } = useUiLanguage();
   const { documentType, setDocumentType, reset, pages, addPage } = useDocumentFlow();
   const scanner = useDocumentScannerCapture(pages.length);
   const selected = DOCUMENT_TYPES.find(option => option.code === documentType);
@@ -54,41 +68,41 @@ export function DocumentPreparationScreen({ navigation }: Props) {
     <StatusBar style="light" />
     <View style={[s.header, { paddingTop: insets.top + 10 }]}>
       <View style={s.row}>
-        <Text accessibilityRole="header" style={s.title}>Before you capture</Text>
+        <Text accessibilityRole="header" style={s.title}>{t('beforeCapture')}</Text>
         {width / fontScale >= 360 && <Image accessible={false} source={require('../../assets/preparation/capture.png')} style={s.art} />}
       </View>
-      <Text style={s.subtitle}>Choose the document type and cover sensitive information before taking a photo.</Text>
+      <Text style={s.subtitle}>{t('captureIntro')}</Text>
     <View pointerEvents="none" style={s.wave} />
     </View>
 
     <View style={s.body}>
       <View style={[s.card, s.row]}>
         <IconTile name="shield" />
-        <View style={s.privacy}><Text style={s.heading}>Protect sensitive information</Text>
-          <Text style={s.copy}>Cover private details that aren’t needed for your review before you take a photo.</Text>
+        <View style={s.privacy}><Text style={s.heading}>{t('protectInformation')}</Text>
+          <Text style={s.copy}>{t('protectInformationHelp')}</Text>
         </View>
       </View>
 
       <View style={s.group}>
-        <Text style={s.heading}>What kind of document is this?</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={`Document type: ${selected?.label ?? 'not selected'}`} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={[s.card, s.row, s.selector]}>
-          <IconTile name="file" /><Text style={[s.value, s.fill]}>{selected?.label ?? 'Select a document type'}</Text>
+        <Text style={s.heading}>{t('chooseDocumentType')}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('documentTypeA11y', { type: selected ? t(documentTypeKey(selected.code)) : t('selectDocumentType') })} accessibilityState={{ expanded }} onPress={() => setExpanded(!expanded)} style={[s.card, s.row, s.selector]}>
+          <IconTile name="file" /><Text style={[s.value, s.fill]}>{selected ? t(documentTypeKey(selected.code)) : t('selectDocumentType')}</Text>
           <View style={[s.chevron, expanded && s.up]} />
         </Pressable>
         {expanded && <View style={[s.card, s.menu]}>
           {DOCUMENT_TYPES.map(option => <Pressable key={option.code} accessibilityRole="radio" accessibilityState={{ selected: documentType === option.code }}
             onPress={() => { setDocumentType(option.code); setExpanded(false); scanner.clearError(); }}
             style={[s.option, option.code === documentType && s.selected]}>
-            <Text style={s.value}>{option.label}</Text>
+            <Text style={s.value}>{t(documentTypeKey(option.code))}</Text>
           </Pressable>)}
         </View>}
       </View>
 
       <View style={[s.card, s.guide]}>
-        <View style={s.row}><IconTile name="photo" /><Text style={[s.heading, s.fill]}>Example cover guide</Text></View>
+        <View style={s.row}><IconTile name="photo" /><Text style={[s.heading, s.fill]}>{t('exampleCoverGuide')}</Text></View>
         {isSchool && <Image source={require('../../assets/preparation/school-notice.jpg')} resizeMode="contain" accessible
-          accessibilityLabel="School notice with Student name, Student ID and Class fully covered." style={s.paper} />}
-        <Text style={s.note}>{selected ? `Cover these fields: ${selected.maskFields.join(', ')}.` : 'Choose a document type to see its cover guide.'}</Text>
+          accessibilityLabel={t('sampleSchoolNoticeAlt')} style={s.paper} />}
+        <Text style={s.note}>{selected ? t('coverFields', { fields: selected.maskFields.map((field) => t(maskFieldKeys[field] ?? 'fullName')).join(', ') }) : t('chooseTypeGuide')}</Text>
       </View>
 
       {scanner.error && <Text accessibilityRole="alert" style={s.error}>{scanner.error}</Text>}
@@ -96,10 +110,10 @@ export function DocumentPreparationScreen({ navigation }: Props) {
         <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy: scanner.busy }} disabled={disabled} onPress={startCapture}
           style={({ pressed }) => [s.button, s.primary, disabled && s.disabled, pressed && s.pressed]}>
           <Image accessible={false} source={require('../../assets/preparation/camera.png')} style={s.icon} />
-          <Text style={s.primaryLabel}>{scanner.busy ? 'Opening camera…' : 'I’m ready — open camera'}</Text>
+          <Text style={s.primaryLabel}>{scanner.busy ? t('openingCamera') : t('readyOpenCamera')}</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={cancel} style={({ pressed }) => [s.button, s.secondary, pressed && s.pressed]}>
-          <Text style={s.secondaryLabel}>Cancel</Text>
+          <Text style={s.secondaryLabel}>{t('cancel')}</Text>
         </Pressable>
       </View>
     </View>

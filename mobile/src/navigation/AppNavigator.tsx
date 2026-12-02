@@ -54,7 +54,8 @@ function MainTabsNavigator() {
 }
 function SessionUnavailable() {
   const { error, retrySession, signOut } = useAuth();
-  return <View style={[styles.screen, { justifyContent: 'center', padding: 20, gap: 16 }]}><Text style={styles.title}>Session unavailable</Text><StateMessage message={error || 'Reconnect to restore your session.'} actionLabel="Retry" onAction={() => void retrySession()} /><PrimaryButton label="Use another account" onPress={() => void signOut()} /></View>;
+  const { t } = useUiLanguage();
+  return <View style={[styles.screen, { justifyContent: 'center', padding: 20, gap: 16 }]}><Text style={styles.title}>{t('sessionUnavailable')}</Text><StateMessage message={error || t('reconnectToRestore')} actionLabel={t('retry')} onAction={() => void retrySession()} /><PrimaryButton label={t('useAnotherAccount')} onPress={() => void signOut()} /></View>;
 }
 
 function AuthenticatedApp() {
@@ -63,7 +64,8 @@ function AuthenticatedApp() {
 
 export function AppNavigator() {
   const { status } = useAuth();
-  if (status === 'checking') return <LoadingState label="Checking session…" />;
+  const { t } = useUiLanguage();
+  if (status === 'checking') return <LoadingState label={t('checkingSession')} />;
   if (status === 'unavailable') return <SessionUnavailable />;
   if (status === 'authenticated') return <AuthenticatedApp />;
   return <AuthStack.Navigator screenOptions={{ headerShown: false }}><AuthStack.Screen name="Login" component={LoginScreen} /><AuthStack.Screen name="Register" component={RegisterScreen} /></AuthStack.Navigator>;

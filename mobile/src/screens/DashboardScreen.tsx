@@ -10,11 +10,12 @@ import { useAuth } from '../auth/AuthContext';
 import { LoadingState, StateMessage } from '../components/Ui';
 import { useDocumentFlow } from '../document/DocumentFlowContext';
 import type { RootStackParamList } from '../navigation/types';
-import { formatBillingMonth, getMonthlyPaymentStatus } from '../dashboard/monthlyPaymentStatus';
+import { getMonthlyPaymentStatus } from '../dashboard/monthlyPaymentStatus';
 import { selectDashboardTodoPreview } from '../dashboard/todoPreview';
 import { getImportancePresentation, loadHomeDashboard, openHomeTab, startHomeDocumentFlow } from '../dashboard/homeBehavior';
 import { formatDate } from '../utils/format';
 import { styles } from '../theme';
+import { useUiLanguage } from '../localization/UiLanguageContext';
 
 const homeColors = {
   blue: '#1A73E8', blueDark: '#0862D8', blueLight: '#EFF6FF', blueLine: '#E1EAF5',
@@ -25,7 +26,9 @@ const homeColors = {
 };
 
 function ImportanceChip({ importance }: { importance: string }) {
-  const { label, color, backgroundColor } = getImportancePresentation(importance);
+  const { t } = useUiLanguage();
+  const { color, backgroundColor } = getImportancePresentation(importance);
+  const label = importance === 'high' ? t('priorityHigh') : importance === 'medium' ? t('priorityMedium') : importance === 'low' ? t('priorityLow') : t('priorityUnknown');
   return <View style={{ alignSelf: 'flex-start', alignItems: 'center', backgroundColor, borderRadius: 999, flexDirection: 'row', gap: 6, paddingHorizontal: 10, paddingVertical: 6 }}>
     <View style={{ backgroundColor: color, borderRadius: 4, height: 8, width: 8 }} />
     <Text style={{ color, fontSize: 12, fontWeight: '700' }}>{label}</Text>
@@ -41,11 +44,12 @@ function DueIcon() {
 }
 
 function TodoPreviewRow({ todo, last }: { todo: Todo; last: boolean }) {
+  const { t } = useUiLanguage();
   return <View style={{ alignItems: 'center', borderBottomColor: last ? 'transparent' : homeColors.blueLine, borderBottomWidth: 1, flexDirection: 'row', gap: 10, minHeight: 70, paddingVertical: 10 }}>
     <View style={{ backgroundColor: getImportancePresentation(todo.importance_code).color, borderRadius: 2, height: 44, width: 3 }} />
     <View style={{ flex: 1, gap: 5, minWidth: 0 }}>
       <Text numberOfLines={2} style={{ color: homeColors.ink, fontSize: 15, fontWeight: '700' }}>{todo.title}</Text>
-      <View style={{ alignItems: 'center', flexDirection: 'row' }}><DueIcon /><Text style={{ color: homeColors.muted, flexShrink: 1, fontSize: 12 }}>{todo.due_at ? `Due ${formatDate(todo.due_at)}` : 'Due date not confirmed'}</Text></View>
+      <View style={{ alignItems: 'center', flexDirection: 'row' }}><DueIcon /><Text style={{ color: homeColors.muted, flexShrink: 1, fontSize: 12 }}>{todo.due_at ? t('duePrefix', { date: formatDate(todo.due_at) }) : t('dueUnconfirmed')}</Text></View>
     </View>
     <ImportanceChip importance={todo.importance_code} />
   </View>;
@@ -78,8 +82,8 @@ function CardShell({ children, style }: { children: React.ReactNode; style?: obj
   return <View style={[{ backgroundColor: homeColors.white, borderColor: homeColors.blueLine, borderRadius: 14, borderWidth: 1, elevation: 3, gap: 12, padding: 16, shadowColor: '#193B73', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.09, shadowRadius: 12 }, style]}>{children}</View>;
 }
 
-function SectionLink({ label, detail, onPress }: { label: string; detail: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityHint={`Opens ${label}`} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 58, opacity: pressed ? 0.72 : 1 })}>
+function SectionLink({ label, detail, hint, onPress }: { label: string; detail: string; hint: string; onPress: () => void }) {
+  return <Pressable accessibilityRole="button" accessibilityHint={hint} onPress={onPress} style={({ pressed }) => ({ alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 58, opacity: pressed ? 0.72 : 1 })}>
     <View accessible={false} style={{ alignItems: 'center', backgroundColor: homeColors.blueLight, borderRadius: 13, height: 54, justifyContent: 'center', width: 54 }}>
       <View style={{ borderColor: homeColors.blue, borderRadius: 5, borderWidth: 2, height: 31, justifyContent: 'center', paddingHorizontal: 5, paddingTop: 6, width: 24 }}>
         <View style={{ backgroundColor: homeColors.blue, borderRadius: 2, height: 2, marginBottom: 3, width: 10 }} /><View style={{ backgroundColor: homeColors.blue, borderRadius: 2, height: 2, marginBottom: 3, width: 10 }} /><View style={{ backgroundColor: homeColors.blue, borderRadius: 2, height: 2, width: 10 }} />
@@ -99,6 +103,7 @@ function CameraIcon() {
 }
 
 export function DashboardScreen() {
+  const { t } = useUiLanguage();
   const { token, user, signOut } = useAuth();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
@@ -118,15 +123,15 @@ export function DashboardScreen() {
   const startDocumentFlow = () => startHomeDocumentFlow(resetDocumentFlow, () => navigation.navigate('DocumentPreparation'));
   const openTab = (screen: 'ToDo' | 'Payments') => openHomeTab(screen, (tab) => navigation.navigate('MainTabs', { screen: tab }));
 
-  if (loading && !dashboard) return <><StatusBar style={focused ? 'light' : 'dark'} /><LoadingState label="Loading Home…" /></>;
-  if (error && !dashboard) return <><StatusBar style="dark" /><ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}><StateMessage message={error} actionLabel="Retry" onAction={() => void load()} /></ScrollView></>;
-  if (!dashboard) return <><StatusBar style="dark" /><ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}><StateMessage message="No Home data yet." actionLabel="Retry" onAction={() => void load()} /></ScrollView></>;
+  if (loading && !dashboard) return <><StatusBar style={focused ? 'light' : 'dark'} /><LoadingState label={t('loadingHome')} /></>;
+  if (error && !dashboard) return <><StatusBar style="dark" /><ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}><StateMessage message={error} actionLabel={t('retry')} onAction={() => void load()} /></ScrollView></>;
+  if (!dashboard) return <><StatusBar style="dark" /><ScrollView contentContainerStyle={[styles.content, { paddingTop: insets.top + 16 }]}><StateMessage message={t('noHomeDataYet')} actionLabel={t('retry')} onAction={() => void load()} /></ScrollView></>;
 
   const previewTodos = selectDashboardTodoPreview(dashboard.todo_preview.overdue, dashboard.todo_preview.upcoming);
   const paymentStatus = getMonthlyPaymentStatus(dashboard.payment_summary.record_count, dashboard.payment_summary.state_counts.paid_by_user);
-  const paymentTone = paymentStatus.title === 'All payments marked paid'
+  const paymentTone = paymentStatus.status === 'paid'
     ? { color: homeColors.success, backgroundColor: homeColors.successBg, icon: '✓' }
-    : paymentStatus.title === 'Payments still need attention'
+    : paymentStatus.status === 'attention'
       ? { color: homeColors.warning, backgroundColor: homeColors.warningBg, icon: '!' }
       : { color: homeColors.muted, backgroundColor: homeColors.neutralBg, icon: 'i' };
 
@@ -140,8 +145,8 @@ export function DashboardScreen() {
       <ImageBackground source={require('../../assets/home/home-header.png')} resizeMode="stretch" style={{ boxShadow: '0 3px 7px rgba(25, 59, 115, 0.14)', minHeight: 210, paddingBottom: 45, overflow: 'hidden', paddingHorizontal: 20, paddingTop: insets.top + 14 }}>
         <View style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 4, paddingRight: 8 }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 15 }}>{user?.display_name ? `Welcome, ${user.display_name} 👋` : 'Welcome!'}</Text>
-            <Text style={{ color: '#FFFFFF', fontSize: 32, fontWeight: '700' }}>Home</Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 15 }}>{user?.display_name ? t('welcomeUser', { name: user.display_name }) : t('welcome')}</Text>
+            <Text style={{ color: '#FFFFFF', fontSize: 32, fontWeight: '700' }}>{t('home')}</Text>
           </View>
           <DocumentIllustration />
         </View>
@@ -153,8 +158,8 @@ export function DashboardScreen() {
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 16 }}>
           <ScannerIllustration />
           <View style={{ flex: 1, gap: 9, justifyContent: 'center', minWidth: 0 }}>
-            <Text style={{ color: homeColors.ink, fontSize: 18, fontWeight: '700' }}>Read a document</Text>
-            <Text style={{ color: homeColors.muted, fontSize: 13, lineHeight: 19 }}>Capture pages, review them and continue when you’re ready.</Text>
+            <Text style={{ color: homeColors.ink, fontSize: 18, fontWeight: '700' }}>{t('readDocument')}</Text>
+            <Text style={{ color: homeColors.muted, fontSize: 13, lineHeight: 19 }}>{t('documentHint')}</Text>
             <Pressable
               accessibilityRole="button"
               onPress={startDocumentFlow}
@@ -167,28 +172,28 @@ export function DashboardScreen() {
               })}
             >
               <CameraIcon />
-              <Text style={{ color: homeColors.white, flexShrink: 1, fontSize: 15, fontWeight: '700' }}>Open camera</Text>
+              <Text style={{ color: homeColors.white, flexShrink: 1, fontSize: 15, fontWeight: '700' }}>{t('openCamera')}</Text>
             </Pressable>
           </View>
         </View>
       </CardShell>
 
       <CardShell style={{ marginHorizontal: 16 }}>
-        <SectionLink label="ToDo preview" detail={`${previewTodos.length} tasks · Ordered by priority`} onPress={() => openTab('ToDo')} />
+        <SectionLink label={t('todoPreview')} detail={t('taskCount', { count: previewTodos.length })} hint={t('openTasks')} onPress={() => openTab('ToDo')} />
         {previewTodos.length === 0
-          ? <View style={{ gap: 3, paddingLeft: 66, paddingVertical: 3 }}><Text style={{ color: homeColors.ink, fontSize: 14, fontWeight: '600' }}>You’re all caught up</Text><Text style={{ color: homeColors.muted, fontSize: 13 }}>No open ToDos.</Text></View>
+          ? <View style={{ gap: 3, paddingLeft: 66, paddingVertical: 3 }}><Text style={{ color: homeColors.ink, fontSize: 14, fontWeight: '600' }}>{t('allCaughtUp')}</Text><Text style={{ color: homeColors.muted, fontSize: 13 }}>{t('noOpenTodos')}</Text></View>
           : previewTodos.map((todo, index) => <TodoPreviewRow key={todo.todo_id} todo={todo} last={index === previewTodos.length - 1} />)}
       </CardShell>
 
-      <Pressable accessibilityRole="button" accessibilityHint="Opens Bills" onPress={() => openTab('Payments')} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
+      <Pressable accessibilityRole="button" accessibilityHint={t('openBills')} onPress={() => openTab('Payments')} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
         <CardShell style={{ flexDirection: 'row', marginHorizontal: 16, minHeight: 100 }}>
           <View accessible={false} importantForAccessibility="no-hide-descendants" style={{ alignItems: 'center', backgroundColor: homeColors.blueLight, borderRadius: 28, height: 56, justifyContent: 'center', width: 56 }}>
             <View style={{ borderColor: homeColors.blue, borderRadius: 7, borderWidth: 2, height: 27, justifyContent: 'center', paddingLeft: 13, width: 36 }}><View style={{ backgroundColor: homeColors.blue, borderRadius: 2, height: 4, width: 4 }} /><View style={{ backgroundColor: homeColors.blue, height: 2, left: 0, position: 'absolute', right: 0, top: 7 }} /></View>
           </View>
           <View style={{ flex: 1, gap: 5, justifyContent: 'center', minWidth: 0 }}>
-            <Text style={{ color: homeColors.ink, fontSize: 17, fontWeight: '700' }}>This month payments</Text>
-            <Text style={{ color: paymentTone.color, fontSize: 14, fontWeight: '700' }}>{paymentStatus.title}</Text>
-            <Text style={{ color: homeColors.muted, fontSize: 12, lineHeight: 17 }}>{paymentStatus.detail}</Text>
+            <Text style={{ color: homeColors.ink, fontSize: 17, fontWeight: '700' }}>{t('thisMonthPayments')}</Text>
+            <Text style={{ color: paymentTone.color, fontSize: 14, fontWeight: '700' }}>{paymentStatus.status === 'unavailable' ? t('paymentStatusUnavailable') : paymentStatus.status === 'none' ? t('noPaymentRecords') : paymentStatus.status === 'paid' ? t('allPaymentsMarkedPaid') : t('paymentsNeedAttention')}</Text>
+            <Text style={{ color: homeColors.muted, fontSize: 12, lineHeight: 17 }}>{paymentStatus.status === 'unavailable' ? t('refreshHomeForPayment') : paymentStatus.status === 'none' ? t('addPaymentToTrack') : paymentStatus.status === 'paid' ? t('paidPaymentCount', { paid: dashboard.payment_summary.state_counts.paid_by_user, total: dashboard.payment_summary.record_count }) : t('unpaidPaymentCount', { unpaid: dashboard.payment_summary.record_count - dashboard.payment_summary.state_counts.paid_by_user, total: dashboard.payment_summary.record_count })}</Text>
           </View>
           <View accessible={false} style={{ alignItems: 'center', alignSelf: 'center', backgroundColor: paymentTone.backgroundColor, borderRadius: 11, height: 22, justifyContent: 'center', marginRight: 8, width: 22 }}><Text style={{ color: paymentTone.color, fontSize: 15, fontWeight: '800', lineHeight: 18 }}>{paymentTone.icon}</Text></View>
           <Text accessible={false} style={{ alignSelf: 'center', color: homeColors.muted, fontSize: 27 }}>›</Text>

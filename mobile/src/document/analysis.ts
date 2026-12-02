@@ -98,11 +98,11 @@ export async function pollAnalysisSession(token: string, sessionId: number | str
   throw Object.assign(new Error('ANALYSIS_POLL_TIMEOUT'), { code: 'ANALYSIS_POLL_TIMEOUT' });
 }
 
-export function analysisErrorMessage(error: unknown): string {
+export function analysisErrorMessage(error: unknown, translate?: (key: 'analysisExpired' | 'analysisTimeout' | 'analysisFailed') => string): string {
   const apiError = error as Partial<ApiError>;
-  if (apiError.code === 'ANALYSIS_EXPIRED' || apiError.status === 410 || (error instanceof Error && error.message === 'ANALYSIS_EXPIRED')) return 'This analysis session has expired. Capture the pages again to retry.';
-  if (error instanceof Error && error.message === 'ANALYSIS_POLL_TIMEOUT') return 'The analysis is taking too long. Please retry from the page review screen.';
-  return 'The document could not be analyzed. Check the pages and retry.';
+  if (apiError.code === 'ANALYSIS_EXPIRED' || apiError.status === 410 || (error instanceof Error && error.message === 'ANALYSIS_EXPIRED')) return translate?.('analysisExpired') ?? 'This analysis session has expired. Capture the pages again to retry.';
+  if (error instanceof Error && error.message === 'ANALYSIS_POLL_TIMEOUT') return translate?.('analysisTimeout') ?? 'The analysis is taking too long. Please retry from the page review screen.';
+  return translate?.('analysisFailed') ?? 'The document could not be analyzed. Check the pages and retry.';
 }
 
 function redactDiagnosticText(value: unknown): string {
@@ -143,8 +143,8 @@ export function warnAnalysisFailure(phase: AnalysisDiagnosticPhase, error: unkno
   console.warn('[KuraLife] AI analysis failed', getAnalysisDiagnostic(phase, error, pageCount));
 }
 
-export function analysisFailureMessage(phase: AnalysisDiagnosticPhase, error: unknown, pageCount: number): string {
-  const message = error instanceof ApiError ? userFacingError(error) : analysisErrorMessage(error);
+export function analysisFailureMessage(phase: AnalysisDiagnosticPhase, error: unknown, pageCount: number, translate?: (key: 'analysisExpired' | 'analysisTimeout' | 'analysisFailed') => string): string {
+  const message = error instanceof ApiError ? userFacingError(error) : analysisErrorMessage(error, translate);
   const isDevelopment = (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__;
   if (!isDevelopment) return message;
   const diagnostic = getAnalysisDiagnostic(phase, error, pageCount);

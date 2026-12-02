@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthContext';
 import { resolveUiLanguage, type UiLanguage } from './types';
 import { translate, type MessageKey } from './messages';
 
-type UiLanguageContextValue = { language: UiLanguage; t: (key: MessageKey) => string };
+type UiLanguageContextValue = { language: UiLanguage; t: (key: MessageKey, values?: Record<string, string | number>) => string };
 const UiLanguageContext = createContext<UiLanguageContextValue | null>(null);
 
 export function UiLanguageProvider({ children }: PropsWithChildren) {
@@ -23,7 +23,7 @@ export function UiLanguageProvider({ children }: PropsWithChildren) {
   }, [refreshDeviceLanguages]);
 
   const language = resolveUiLanguage(user?.ui_language, deviceCodes);
-  const value = useMemo(() => ({ language, t: (key: MessageKey) => translate(language, key) }), [language]);
+  const value = useMemo(() => ({ language, t: (key: MessageKey, values?: Record<string, string | number>) => translate(language, key, values) }), [language]);
   return <UiLanguageContext.Provider value={value}>{children}</UiLanguageContext.Provider>;
 }
 

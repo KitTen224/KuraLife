@@ -9,6 +9,7 @@ import { useDocumentFlow } from '../document/DocumentFlowContext';
 import type { RootStackParamList } from '../navigation/types';
 import { StateMessage } from '../components/Ui';
 import { colors } from '../theme';
+import { useUiLanguage } from '../localization/UiLanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MockAiResult'>;
 
@@ -16,9 +17,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'MockAiResult'>;
 export function MockAiResultScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const { token } = useAuth();
+  const { t } = useUiLanguage();
   const { result, analysisSessionId, reset } = useDocumentFlow();
   const [originalTextOpen, setOriginalTextOpen] = useState(false);
-  const importanceLabel = { high: 'High', medium: 'Medium', low: 'Low', unknown: 'Unknown' }[result?.importance || 'unknown'];
 
   const closeAndLeave = async () => {
     if (token && analysisSessionId !== null) {
@@ -28,64 +29,65 @@ export function MockAiResultScreen({ navigation }: Props) {
     navigation.reset({ index: 0, routes: [{ name: 'MainTabs', params: { screen: 'Home' } }] });
   };
 
-  const close = () => Alert.alert('Close AI explanation?', 'No ToDo will be saved from this result.', [
-    { text: 'Keep reading', style: 'cancel' },
-    { text: 'Close', onPress: () => { void closeAndLeave(); } },
+  const close = () => Alert.alert(t('closeAiExplanationTitle'), t('closeAiExplanationBody'), [
+    { text: t('keepReading'), style: 'cancel' },
+    { text: t('close'), onPress: () => { void closeAndLeave(); } },
   ]);
 
-  if (!result) return <SafeAreaView edges={[]} style={screenStyles.safe}><StatusBar style="light" /><ScrollView style={screenStyles.canvas} contentContainerStyle={[screenStyles.content, { paddingTop: insets.top + 20 }]}><StateMessage message="No analysis result is available." actionLabel="Start again" onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView></SafeAreaView>;
+  if (!result) return <SafeAreaView edges={[]} style={screenStyles.safe}><StatusBar style="light" /><ScrollView style={screenStyles.canvas} contentContainerStyle={[screenStyles.content, { paddingTop: insets.top + 20 }]}><StateMessage message={t('noAnalysisResult')} actionLabel={t('startAgain')} onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView></SafeAreaView>;
 
   const isLocalSample = result.mock;
-  const candidateActionLabel = result.task_plan ? 'Review proposed task plan' : 'Review action candidates';
+  const candidateActionLabel = result.task_plan ? t('reviewTaskPlan') : t('reviewActionCandidates');
+  const importanceValue = t(`importance${(result.importance || 'unknown').replace(/^./, (letter) => letter.toUpperCase())}` as 'importanceUnknown');
 
   return <SafeAreaView edges={[]} style={screenStyles.safe}>
     <StatusBar style="light" />
     <ScrollView style={screenStyles.canvas} contentContainerStyle={[screenStyles.content, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
       <View style={[screenStyles.header, { paddingTop: insets.top + 12 }]}>
         <View style={screenStyles.headerCopy}>
-          <Text style={screenStyles.eyebrow}>{isLocalSample ? 'MOCK AI' : 'AI EXPLANATION'}</Text>
-          <Text style={screenStyles.headerTitle}>AI explanation</Text>
-          <Text style={screenStyles.headerSubtitle}>Review the explanation and any proposed actions.</Text>
+          <Text style={screenStyles.eyebrow}>{isLocalSample ? t('mockAiEyebrow') : t('aiExplanationEyebrow')}</Text>
+          <Text style={screenStyles.headerTitle}>{t('aiExplanationTitle')}</Text>
+          <Text style={screenStyles.headerSubtitle}>{t('aiExplanationSubtitle')}</Text>
         </View>
         <View pointerEvents="none" style={screenStyles.headerWave} />
       </View>
 
 
       <View style={screenStyles.card}>
-        <Text style={screenStyles.sectionLabel}>DOCUMENT</Text>
+        <Text style={screenStyles.sectionLabel}>{t('documentSection')}</Text>
         <Text style={screenStyles.documentTitle}>{result.document_type}</Text>
         <View style={screenStyles.metaRow}>
-          <View style={screenStyles.meta}><Text style={screenStyles.metaText}>Importance · {importanceLabel}</Text></View>
-          <View style={screenStyles.meta}><Text style={screenStyles.metaText}>{result.page_count} {result.page_count === 1 ? 'page' : 'pages'}</Text></View>
+          <View style={screenStyles.meta}><Text style={screenStyles.metaText}>{t('importanceLabel')} · {importanceValue}</Text></View>
+          <View style={screenStyles.meta}><Text style={screenStyles.metaText}>{result.page_count} {t(result.page_count === 1 ? 'pageCountSingular' : 'pageCountPlural')}</Text></View>
         </View>
-        <Text style={screenStyles.fieldLabel}>Explanation language</Text>
+        <Text style={screenStyles.fieldLabel}>{t('explanationLanguage')}</Text>
         <Text style={screenStyles.fieldValue}>{result.explanation_language}</Text>
-        {result.task_plan ? <><Text style={screenStyles.fieldLabel}>Proposed task plan</Text><Text style={screenStyles.fieldValue}>{result.task_plan.title}</Text></> : null}
+        {result.task_plan ? <><Text style={screenStyles.fieldLabel}>{t('proposedTaskPlan')}</Text><Text style={screenStyles.fieldValue}>{result.task_plan.title}</Text></> : null}
       </View>
 
       <View style={screenStyles.card}>
-        <Text style={screenStyles.sectionTitle}>Explanation</Text>
+        <Text style={screenStyles.sectionTitle}>{t('explanationSection')}</Text>
         <Text style={screenStyles.body}>{result.explanation}</Text>
-        {result.next_steps.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>Next steps</Text>{result.next_steps.map((step) => <Text key={step} style={screenStyles.listItem}>•  {step}</Text>)}</View> : null}
-        {result.cautions.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>Cautions</Text>{result.cautions.map((caution) => <Text key={caution} style={screenStyles.listItem}>•  {caution}</Text>)}</View> : null}
-        {result.missing_fields.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>Missing fields</Text><Text style={screenStyles.listItem}>{result.missing_fields.join(' · ')}</Text></View> : null}
+        {result.next_steps.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>{t('nextSteps')}</Text>{result.next_steps.map((step) => <Text key={step} style={screenStyles.listItem}>•  {step}</Text>)}</View> : null}
+        {result.cautions.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>{t('cautions')}</Text>{result.cautions.map((caution) => <Text key={caution} style={screenStyles.listItem}>•  {caution}</Text>)}</View> : null}
+        {result.missing_fields.length > 0 ? <View style={screenStyles.listSection}><Text style={screenStyles.fieldLabel}>{t('missingFields')}</Text><Text style={screenStyles.listItem}>{result.missing_fields.join(' · ')}</Text></View> : null}
         {result.warning ? <Text style={screenStyles.warning}>{result.warning}</Text> : null}
-        {result.candidates.length === 0 ? <Text style={screenStyles.noCandidates}>No action candidates were returned.</Text> : null}
-        <Pressable accessibilityRole="button" accessibilityLabel="View original extracted text" onPress={() => setOriginalTextOpen(true)} style={screenStyles.originalLink}><Text style={screenStyles.linkText}>View original text ↓</Text></Pressable>
+        {result.candidates.length === 0 ? <Text style={screenStyles.noCandidates}>{t('noActionCandidates')}</Text> : null}
+        <Pressable accessibilityRole="button" accessibilityLabel={t('originalExtractedText')} onPress={() => setOriginalTextOpen(true)} style={screenStyles.originalLink}><Text style={screenStyles.linkText}>{t('viewOriginalText')}</Text></Pressable>
       </View>
 
       {result.candidates.length > 0 ? <Pressable accessibilityRole="button" onPress={() => navigation.navigate(result.task_plan ? 'ProposedTaskCombo' : 'CandidateReview')} style={screenStyles.primaryButton}><Text style={screenStyles.primaryButtonText}>{candidateActionLabel}</Text></Pressable> : null}
-      <Pressable accessibilityRole="button" onPress={close} style={screenStyles.secondaryButton}><Text style={screenStyles.secondaryButtonText}>Close</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={close} style={screenStyles.secondaryButton}><Text style={screenStyles.secondaryButtonText}>{t('close')}</Text></Pressable>
     </ScrollView>
 
     <Modal visible={originalTextOpen} transparent animationType="slide" onRequestClose={() => setOriginalTextOpen(false)}>
       <View style={screenStyles.modalScrim}>
         <View style={screenStyles.modalSheet}>
           <View style={screenStyles.modalHeading}>
-            <Text style={screenStyles.modalTitle}>Original extracted text</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close original extracted text" onPress={() => setOriginalTextOpen(false)} style={screenStyles.modalClose}><Text style={screenStyles.modalCloseText}>×</Text></Pressable>
+            <Text style={screenStyles.modalTitle}>{t('originalExtractedText')}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={t('closeOriginalText')} onPress={() => setOriginalTextOpen(false)} style={screenStyles.modalClose}><Text style={screenStyles.modalCloseText}>×</Text></Pressable>
           </View>
-          <ScrollView><Text style={screenStyles.supporting}>{result.original_text_sample ? 'This text was returned for review. It is not saved as durable user data.' : 'The analysis endpoint did not return original OCR text for this result.'}</Text><Text style={screenStyles.originalText}>{result.original_text_sample || 'No original text is available.'}</Text></ScrollView>
+          <ScrollView><Text style={screenStyles.supporting}>{result.original_text_sample ? t('originalTextPrivacy') : t('originalTextUnavailable')}</Text><Text style={screenStyles.originalText}>{result.original_text_sample || t('noOriginalText')}</Text></ScrollView>
         </View>
       </View>
     </Modal>

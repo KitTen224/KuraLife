@@ -1,15 +1,19 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
+import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import { ApiError, api, userFacingError } from '../api/client';
 import type { PaymentRecord, PaymentSchedule } from '../api/contracts';
 import { useAuth } from '../auth/AuthContext';
 import type { MainTabParamList } from '../navigation/types';
-import { Card, Field, LoadingState, PrimaryButton, SectionTitle, SecondaryButton, StateMessage } from '../components/Ui';
+import { Card, Field, LoadingState, SectionTitle, StateMessage } from '../components/Ui';
 import { getRecurringSuggestionPrefill, getRecurringSuggestions } from '../payments/recurringSuggestions';
 import { getMonthlyBoardProgress } from '../payments/monthlyBoardProgress';
 import { colors, styles } from '../theme';
+import { useUiLanguage } from '../localization/UiLanguageContext';
+import type { MessageKey } from '../localization/messages';
 
 type Props = BottomTabScreenProps<MainTabParamList, 'Payments'>;
 type CategoryOption = { code: string; label: string };
@@ -31,6 +35,12 @@ const METHODS: MethodOption[] = [
   { code: 'other', label: 'Other' },
 ];
 
+const billUiColors = {
+  blue: '#1A73E8', blueDeep: '#0862D8', blueLight: '#EFF6FF', blueLine: '#E1EAF5',
+  canvas: '#F3F8FE', ink: '#12213F', muted: '#526483', white: '#FFFFFF',
+  danger: '#CF2734', dangerLight: '#FDE8EB', success: '#177F4A',
+};
+
 function currentMonth(): string {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
@@ -42,23 +52,80 @@ function addMonths(value: string, offset: number): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
 }
 
-function formatMonth(value: string): string {
+function formatMonth(value: string, language: string): string {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(value);
   if (!match) return value;
-  return new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return new Intl.DateTimeFormat(language, { month: 'short', year: 'numeric', timeZone: 'UTC' })
     .format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 1)));
 }
 
-function categoryLabel(code: string): string {
-  return CATEGORIES.find((item) => item.code === code)?.label || 'Other / unknown';
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+function categoryLabel(code: string, t: Translate): string {
+  const key: MessageKey = code === 'administrative' ? 'categoryAdmin' : code === 'insurance' ? 'categoryInsurance' : code === 'tax' ? 'categoryTax' : code === 'housing' ? 'categoryHousing' : code === 'utility' ? 'categoryUtility' : code === 'school' ? 'categorySchool' : 'categoryOther';
+  return t(key);
 }
 
-function methodLabel(code: PaymentSchedule['payment_method']): string {
-  return METHODS.find((item) => item.code === code)?.label || 'Other';
+function methodLabel(code: PaymentSchedule['payment_method'], t: Translate): string {
+  const key: MessageKey = code === 'convenience_store' ? 'methodConvenienceStore' : code === 'bank_transfer' ? 'methodBankTransfer' : code === 'automatic_card' ? 'methodAutomaticCard' : 'methodOther';
+  return t(key);
 }
 
-function recordedLabel(record: PaymentRecord): string {
-  return record.paid_at ? `Marked paid ${record.paid_at.slice(0, 10)}` : 'Marked paid';
+function recordedLabel(record: PaymentRecord, t: Translate): string {
+  return record.paid_at ? t('markedPaidDate', { date: record.paid_at.slice(0, 10) }) : t('markedPaid');
+}
+
+type PaymentActionIcon = 'add' | 'edit' | 'delete' | 'close';
+
+function PaymentActionGlyph({ icon, color }: { icon: PaymentActionIcon; color: string }) {
+  if (icon === 'add' || icon === 'close') {
+    return <Text style={{ color, fontSize: icon === 'add' ? 21 : 22, fontWeight: '600', lineHeight: 22 }}>{icon === 'add' ? '+' : '×'}</Text>;
+  }
+  if (icon === 'edit') {
+    return <View style={paymentsScreenStyles.glyphCanvas}>
+      <View style={[paymentsScreenStyles.pencilBody, { backgroundColor: color }]} />
+      <View style={[paymentsScreenStyles.pencilTip, { borderTopColor: color }]} />
+    </View>;
+  }
+  return <View style={paymentsScreenStyles.glyphCanvas}>
+    <View style={[paymentsScreenStyles.binHandle, { backgroundColor: color }]} />
+    <View style={[paymentsScreenStyles.binLid, { backgroundColor: color }]} />
+    <View style={[paymentsScreenStyles.binBody, { borderColor: color }]}>
+      <View style={[paymentsScreenStyles.binLine, { backgroundColor: color }]} />
+      <View style={[paymentsScreenStyles.binLine, { backgroundColor: color }]} />
+    </View>
+  </View>;
+}
+
+function PaymentActionButton({ icon, label, accessibilityLabel, onPress, disabled = false, danger = false, primary = false, iconOnly = false }: {
+  icon: PaymentActionIcon;
+  label: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  primary?: boolean;
+  iconOnly?: boolean;
+}) {
+  const color = primary ? billUiColors.white : danger ? billUiColors.danger : billUiColors.blue;
+  return <Pressable
+    accessibilityRole="button"
+    accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ disabled }}
+    disabled={disabled}
+    onPress={onPress}
+    style={({ pressed }) => [
+      paymentsScreenStyles.actionButton,
+      primary && paymentsScreenStyles.actionButtonPrimary,
+      danger && paymentsScreenStyles.actionButtonDanger,
+      iconOnly && paymentsScreenStyles.actionButtonIconOnly,
+      disabled && paymentsScreenStyles.actionButtonDisabled,
+      pressed && !disabled && paymentsScreenStyles.actionButtonPressed,
+    ]}
+  >
+    <PaymentActionGlyph icon={icon} color={color} />
+    {!iconOnly ? <Text style={[paymentsScreenStyles.actionCaption, primary && paymentsScreenStyles.actionCaptionPrimary, danger && paymentsScreenStyles.actionCaptionDanger]}>{label}</Text> : null}
+  </Pressable>;
 }
 
 function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
@@ -79,9 +146,9 @@ function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
               accessibilityRole="radio"
               accessibilityState={{ selected }}
               onPress={() => onChange(option.code)}
-              style={{ backgroundColor: selected ? '#E7F2F5' : colors.surface, borderColor: selected ? colors.primary : colors.line, borderRadius: 10, borderWidth: 1, minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 9 }}
+              style={[paymentsScreenStyles.choiceOption, selected && paymentsScreenStyles.choiceOptionSelected]}
             >
-              <Text style={{ color: selected ? colors.primaryDark : colors.ink, fontWeight: selected ? '700' : '500' }}>{option.label}</Text>
+              <Text style={[paymentsScreenStyles.choiceOptionText, selected && paymentsScreenStyles.choiceOptionTextSelected]}>{selected ? '✓  ' : ''}{option.label}</Text>
             </Pressable>
           );
         })}
@@ -91,7 +158,12 @@ function ChoiceGroup<T extends string>({ label, value, options, onChange }: {
 }
 
 export function PaymentsScreen(_props: Props) {
+  const { language, t } = useUiLanguage();
   const { token, signOut } = useAuth();
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const { width: viewportWidth } = useWindowDimensions();
+  const useCompactBoard = viewportWidth < 600;
   const month = useMemo(currentMonth, []);
   const [schedules, setSchedules] = useState<PaymentSchedule[]>([]);
   const [records, setRecords] = useState<PaymentRecord[]>([]);
@@ -109,7 +181,9 @@ export function PaymentsScreen(_props: Props) {
   const [formError, setFormError] = useState<string>();
   const [busyKey, setBusyKey] = useState<string>();
   const [bulkDeleteProgress, setBulkDeleteProgress] = useState<{ current: number; total: number }>();
+  const [dismissedSuggestionIds, setDismissedSuggestionIds] = useState<Set<number>>(() => new Set());
   const months = useMemo(() => Array.from({ length: 6 }, (_, index) => addMonths(month, index)), [month]);
+  const displayMonth = (value: string) => formatMonth(value, language);
 
   const load = useCallback(async (refresh = false) => {
     if (!token) return;
@@ -138,6 +212,7 @@ export function PaymentsScreen(_props: Props) {
     .filter((record) => record.payment_state === 'paid_by_user')
     .sort((a, b) => (b.paid_at || b.billing_month || '').localeCompare(a.paid_at || a.billing_month || ''));
   const suggestions = useMemo(() => getRecurringSuggestions(records), [records]);
+  const visibleSuggestions = suggestions.filter((record) => !dismissedSuggestionIds.has(record.payment_record_id));
 
   const closeEditor = () => {
     if (busyKey === 'save-plan') return;
@@ -186,9 +261,9 @@ export function PaymentsScreen(_props: Props) {
 
   const savePlan = async () => {
     if (!token) return;
-    if (!title.trim()) { setFormError('Give this payment plan a name.'); return; }
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(endMonth)) { setFormError('Months must use YYYY-MM.'); return; }
-    if (endMonth < startMonth) { setFormError('End month must not be earlier than start month.'); return; }
+    if (!title.trim()) { setFormError(t('planNameRequired')); return; }
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(startMonth) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(endMonth)) { setFormError(t('monthFormatError')); return; }
+    if (endMonth < startMonth) { setFormError(t('endMonthEarlier')); return; }
 
     setBusyKey('save-plan');
     setFormError(undefined);
@@ -206,7 +281,7 @@ export function PaymentsScreen(_props: Props) {
           } catch (reason) {
             setEditorOpen(false);
             await load(true);
-            setError(`Payment plan saved, but the original payment could not be linked. Refresh and check the plan. No retry was attempted. ${userFacingError(reason)}`);
+            setError(t('planLinkPartial', { error: userFacingError(reason) }));
             return;
           }
         }
@@ -253,11 +328,11 @@ export function PaymentsScreen(_props: Props) {
   };
 
   const confirmDeletePlan = (schedule: PaymentSchedule) => Alert.alert(
-    'Delete this payment plan?',
-    `${schedule.schedule_title} will be removed from the monthly board. Existing payment history will remain.`,
+    t('deletePlanTitle'),
+    t('deletePlanBody', { title: schedule.schedule_title }),
     [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete plan', style: 'destructive', onPress: () => { void (async () => {
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('deletePlanAction'), style: 'destructive', onPress: () => { void (async () => {
         if (!token) return;
         setBusyKey(`delete-plan:${schedule.payment_schedule_id}`);
         setError(undefined);
@@ -290,11 +365,11 @@ export function PaymentsScreen(_props: Props) {
   };
 
   const confirmDeleteHistoryRecord = (record: PaymentRecord) => Alert.alert(
-    'Delete this history record?',
-    `“${record.record_title}” will be removed. Its payment plan and any linked ToDo will remain.`,
+    t('deleteHistoryTitle'),
+    t('deleteHistoryBody', { title: record.record_title }),
     [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete record', style: 'destructive', onPress: () => { void performDeleteHistoryRecord(record); } },
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('deleteHistoryAction'), style: 'destructive', onPress: () => { void performDeleteHistoryRecord(record); } },
     ],
   );
 
@@ -316,7 +391,7 @@ export function PaymentsScreen(_props: Props) {
         await signOut();
       } else {
         await load(true);
-        setError(`Deleted ${deleted} of ${historySnapshot.length} history records. The remaining records are shown below; retry when ready. ${userFacingError(reason)}`);
+        setError(t('bulkDeletePartial', { deleted, total: historySnapshot.length, error: userFacingError(reason) }));
       }
     } finally {
       setBulkDeleteProgress(undefined);
@@ -325,177 +400,345 @@ export function PaymentsScreen(_props: Props) {
   };
 
   const confirmDeleteAllHistory = () => Alert.alert(
-    'Delete all payment history?',
-    `Delete ${history.length} completed payment records? Payment plans and linked ToDos will remain. The checked month for a plan record will become unchecked.`,
+    t('deleteAllHistoryTitle'),
+    t('deleteAllHistoryBody', { count: history.length }),
     [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete all', style: 'destructive', onPress: () => { void performDeleteAllHistory(history); } },
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('deleteAllAction'), style: 'destructive', onPress: () => { void performDeleteAllHistory(history); } },
     ],
   );
 
-  if (loading && schedules.length === 0 && records.length === 0) return <LoadingState label="Loading Bills…" />;
-  if (error && schedules.length === 0 && records.length === 0) return <ScrollView contentContainerStyle={styles.content}><StateMessage message={error} actionLabel="Retry" onAction={() => void load()} /></ScrollView>;
+  if (loading && schedules.length === 0 && records.length === 0) return <><StatusBar style="dark" /><LoadingState label={t('loadingBills')} /></>;
+  if (error && schedules.length === 0 && records.length === 0) return <><StatusBar style="dark" /><ScrollView contentContainerStyle={styles.content}><StateMessage message={error} actionLabel={t('retry')} onAction={() => void load()} /></ScrollView></>;
 
   return (
     <>
+      <StatusBar style={focused ? 'light' : 'dark'} />
       <ScrollView
         style={styles.screen}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, paymentsScreenStyles.content]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} />}
       >
-        <View style={{ gap: 4 }}>
-          <Text style={styles.title}>Bills</Text>
-          <Text style={styles.subtitle}>Track payment plans month by month. A check is your record, not bank verification.</Text>
+        <View style={[paymentsScreenStyles.header, { paddingTop: insets.top + 14 }]}>
+          <View pointerEvents="none" style={paymentsScreenStyles.headerWaves}>
+            <View style={paymentsScreenStyles.headerWaveBack} />
+            <View style={paymentsScreenStyles.headerWaveFront} />
+          </View>
+          <View style={paymentsScreenStyles.headerCopy}>
+            <Text accessibilityRole="header" style={paymentsScreenStyles.headerTitle}>{t('bills')}</Text>
+            <Text style={paymentsScreenStyles.headerSubtitle}>{t('billsSubtitle')}</Text>
+          </View>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <Card>
-          <SectionTitle>{formatMonth(month)} progress</SectionTitle>
+          <SectionTitle>{t('currentMonthProgress', { month: displayMonth(month) })}</SectionTitle>
           {progress.total === 0
-            ? <Text style={styles.muted}>No payment plans are active this month.</Text>
+            ? <Text style={styles.muted}>{t('noActivePlan')}</Text>
             : <>
-              <Text style={{ color: colors.ink, fontSize: 28, fontWeight: '800' }}>{progress.completed} / {progress.total}</Text>
-              <Text style={styles.muted}>payment plans marked paid this month</Text>
+              <View style={paymentsScreenStyles.progressSummary}>
+                <Text style={paymentsScreenStyles.progressCount}>{t('paidProgress', { paid: progress.completed, total: progress.total })}</Text>
+                <Text style={paymentsScreenStyles.progressPercent}>{Math.round((progress.completed / progress.total) * 100)}%</Text>
+              </View>
+          <View accessibilityRole="progressbar" accessibilityLabel={t('paymentProgressA11y', { month: displayMonth(month) })} accessibilityValue={{ min: 0, max: progress.total, now: progress.completed }} style={paymentsScreenStyles.progressTrack}>
+                <View style={[paymentsScreenStyles.progressFill, { width: `${Math.round((progress.completed / progress.total) * 100)}%` }]} />
+              </View>
+              <Text style={styles.muted}>{t('markedByYouDisclaimer')}</Text>
             </>}
         </Card>
 
         <Card>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12, justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 3 }}>
-              <SectionTitle>Monthly board</SectionTitle>
-              <Text style={styles.muted}>Check a month to record it as paid.</Text>
+              <SectionTitle>{t('monthlyBoard')}</SectionTitle>
+              <Text style={styles.muted}>{t('tapMonth')}</Text>
             </View>
-            <SecondaryButton label="Add plan" onPress={openNewPlan} disabled={Boolean(busyKey)} />
+            <PaymentActionButton icon="add" label={t('add')} accessibilityLabel={t('addPaymentPlan')} onPress={openNewPlan} disabled={Boolean(busyKey)} primary />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={{ gap: 8, minWidth: 790 }}>
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                <Text style={{ color: colors.muted, fontSize: 12, width: 220 }}>Payment plan</Text>
-                {months.map((item) => <Text key={item} style={{ color: colors.muted, fontSize: 12, textAlign: 'center', width: 82 }}>{formatMonth(item)}</Text>)}
-              </View>
-              {schedules.length === 0
-                ? <Text style={styles.muted}>No payment plans yet. Add one to start tracking.</Text>
-                : schedules.map((schedule) => (
-                  <View key={schedule.payment_schedule_id} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-                    <View style={{ gap: 5, width: 220 }}>
-                      <Text style={{ color: colors.ink, fontWeight: '700' }}>{schedule.schedule_title}</Text>
-                      <Text style={styles.muted}>{categoryLabel(schedule.category_code)} · {methodLabel(schedule.payment_method)}</Text>
-                      <Text style={styles.muted}>{formatMonth(schedule.start_month)} – {formatMonth(schedule.end_month)}</Text>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                        <SecondaryButton label="Edit" onPress={() => editPlan(schedule)} disabled={Boolean(busyKey)} />
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel={`Delete ${schedule.schedule_title} plan`}
-                          accessibilityState={{ disabled: Boolean(busyKey) }}
-                          disabled={Boolean(busyKey)}
-                          onPress={() => confirmDeletePlan(schedule)}
-                          style={{ alignItems: 'center', borderColor: '#F0C8C4', borderRadius: 10, borderWidth: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 }}
-                        >
-                          <Text style={{ color: colors.danger, fontWeight: '700' }}>Delete</Text>
-                        </Pressable>
+          {schedules.length === 0
+            ? <Text style={styles.muted}>{t('noPlanYet')}</Text>
+            : useCompactBoard
+              ? <View style={{ gap: 12 }}>
+                {schedules.map((schedule) => (
+                  <View key={schedule.payment_schedule_id} style={paymentsScreenStyles.planCard}>
+                    <View style={{ gap: 5 }}>
+                      <Text style={paymentsScreenStyles.planTitle}>{schedule.schedule_title}</Text>
+                      <Text style={styles.muted}>{categoryLabel(schedule.category_code, t)} · {methodLabel(schedule.payment_method, t)}</Text>
+                      <View style={paymentsScreenStyles.dateRangeChip}>
+                      <Text style={paymentsScreenStyles.dateRangeText}>{displayMonth(schedule.start_month)} – {displayMonth(schedule.end_month)}</Text>
                       </View>
                     </View>
-                    {months.map((item) => {
-                      const active = item >= schedule.start_month && item <= schedule.end_month;
-                      const record = schedule.payment_records.find((payment) => payment.billing_month === item);
-                      const checked = record?.payment_state === 'paid_by_user';
-                      const busy = busyKey === `${schedule.payment_schedule_id}:${item}`;
-                      return (
-                        <Pressable
-                          key={item}
-                          accessibilityRole="checkbox"
-                          accessibilityLabel={`${schedule.schedule_title}, ${formatMonth(item)}`}
-                          accessibilityState={{ checked, disabled: !active || busy }}
-                          disabled={!active || busy}
-                          onPress={() => void toggleMonth(schedule, item)}
-                          style={{ alignItems: 'center', backgroundColor: active ? (checked ? '#E4F5EF' : colors.surface) : colors.canvas, borderColor: checked ? colors.success : colors.line, borderRadius: 10, borderWidth: 1, height: 58, justifyContent: 'center', width: 82 }}
-                        >
-                          <Text style={{ color: checked ? colors.success : colors.muted, fontSize: 22, fontWeight: '800' }}>{active ? (checked ? '✓' : '○') : '—'}</Text>
-                          {checked ? <Text style={{ color: colors.muted, fontSize: 8 }}>{record?.paid_at?.slice(0, 10) || ''}</Text> : null}
-                        </Pressable>
-                      );
-                    })}
+                    <View style={paymentsScreenStyles.monthGrid}>
+                      {months.map((item) => {
+                        const active = item >= schedule.start_month && item <= schedule.end_month;
+                        const record = schedule.payment_records.find((payment) => payment.billing_month === item);
+                        const checked = record?.payment_state === 'paid_by_user';
+                        const busy = busyKey === `${schedule.payment_schedule_id}:${item}`;
+                        return (
+                          <Pressable
+                            key={item}
+                            accessibilityRole="checkbox"
+                            accessibilityLabel={t('monthCellA11y', { title: schedule.schedule_title, month: displayMonth(item) })}
+                            accessibilityHint={t('monthCellHint')}
+                            accessibilityState={{ checked, disabled: !active || busy }}
+                            disabled={!active || busy}
+                            onPress={() => void toggleMonth(schedule, item)}
+                            style={({ pressed }) => [
+                              paymentsScreenStyles.monthCell,
+                              !active && paymentsScreenStyles.monthCellInactive,
+                              checked && paymentsScreenStyles.monthCellPaid,
+                              active && !checked && item === month && paymentsScreenStyles.monthCellCurrent,
+                              pressed && active && !busy && paymentsScreenStyles.monthCellPressed,
+                            ]}
+                          >
+                            <Text style={[paymentsScreenStyles.monthLabel, !active && paymentsScreenStyles.monthLabelInactive, active && !checked && item === month && paymentsScreenStyles.monthLabelCurrent]}>{displayMonth(item)}</Text>
+                            <Text style={[paymentsScreenStyles.monthMark, checked && paymentsScreenStyles.monthMarkPaid, active && !checked && item === month && paymentsScreenStyles.monthMarkCurrent, !active && paymentsScreenStyles.monthLabelInactive]}>{active ? (checked ? '✓' : '○') : '—'}</Text>
+                            <Text style={[paymentsScreenStyles.monthState, checked && paymentsScreenStyles.monthStatePaid, !active && paymentsScreenStyles.monthLabelInactive]} numberOfLines={1}>
+                              {checked ? record?.paid_at?.slice(0, 10) || t('markedPaid') : active ? item === month ? t('thisMonth') : t('markPaid') : t('notActive')}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <View style={paymentsScreenStyles.planActions}>
+                      <PaymentActionButton icon="edit" label={t('editPlan')} accessibilityLabel={t('editPlanA11y', { title: schedule.schedule_title })} onPress={() => editPlan(schedule)} disabled={Boolean(busyKey)} />
+                      <PaymentActionButton icon="delete" label={t('deletePlan')} accessibilityLabel={t('deletePlanA11y', { title: schedule.schedule_title })} onPress={() => confirmDeletePlan(schedule)} disabled={Boolean(busyKey)} danger />
+                    </View>
                   </View>
                 ))}
-            </View>
-          </ScrollView>
+              </View>
+              : <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                <View style={{ gap: 8, minWidth: 790 }}>
+                  <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                    <Text style={{ color: colors.muted, fontSize: 12, width: 220 }}>{t('paymentPlan')}</Text>
+                    {months.map((item) => <Text key={item} style={{ color: colors.muted, fontSize: 12, textAlign: 'center', width: 82 }}>{displayMonth(item)}</Text>)}
+                  </View>
+                  {schedules.map((schedule) => (
+                    <View key={schedule.payment_schedule_id} style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+                      <View style={{ gap: 5, width: 220 }}>
+                        <Text style={{ color: colors.ink, fontWeight: '700' }}>{schedule.schedule_title}</Text>
+                        <Text style={styles.muted}>{categoryLabel(schedule.category_code, t)} · {methodLabel(schedule.payment_method, t)}</Text>
+                        <View style={paymentsScreenStyles.dateRangeChip}>
+                          <Text style={paymentsScreenStyles.dateRangeText}>{displayMonth(schedule.start_month)} – {displayMonth(schedule.end_month)}</Text>
+                        </View>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          <PaymentActionButton icon="edit" label={t('editPlan')} accessibilityLabel={t('editPlanA11y', { title: schedule.schedule_title })} onPress={() => editPlan(schedule)} disabled={Boolean(busyKey)} />
+                          <PaymentActionButton icon="delete" label={t('deletePlan')} accessibilityLabel={t('deletePlanA11y', { title: schedule.schedule_title })} onPress={() => confirmDeletePlan(schedule)} disabled={Boolean(busyKey)} danger />
+                        </View>
+                      </View>
+                      {months.map((item) => {
+                        const active = item >= schedule.start_month && item <= schedule.end_month;
+                        const record = schedule.payment_records.find((payment) => payment.billing_month === item);
+                        const checked = record?.payment_state === 'paid_by_user';
+                        const busy = busyKey === `${schedule.payment_schedule_id}:${item}`;
+                        return (
+                          <Pressable
+                            key={item}
+                            accessibilityRole="checkbox"
+                            accessibilityLabel={t('monthCellA11y', { title: schedule.schedule_title, month: displayMonth(item) })}
+                            accessibilityState={{ checked, disabled: !active || busy }}
+                            disabled={!active || busy}
+                            onPress={() => void toggleMonth(schedule, item)}
+                            style={{ alignItems: 'center', backgroundColor: active ? (checked ? '#E4F5EF' : colors.surface) : colors.canvas, borderColor: checked ? colors.success : colors.line, borderRadius: 10, borderWidth: 1, height: 58, justifyContent: 'center', width: 82 }}
+                          >
+                            <Text style={{ color: checked ? colors.success : colors.muted, fontSize: 22, fontWeight: '800' }}>{active ? (checked ? '✓' : '○') : '—'}</Text>
+                            {checked ? <Text style={{ color: colors.muted, fontSize: 8 }}>{record?.paid_at?.slice(0, 10) || ''}</Text> : null}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>}
         </Card>
 
         <Card>
-          <SectionTitle>Suggested recurring plans</SectionTitle>
-          <Text style={styles.muted}>Unlinked payments can pre-fill a plan. Nothing is created until you save it.</Text>
+          <View style={paymentsScreenStyles.suggestionHeader}>
+            <SectionTitle>{t('suggestionsTitle')}</SectionTitle>
+            {dismissedSuggestionIds.size > 0 ? <PaymentActionButton icon="add" label={t('undo')} accessibilityLabel={t('showDismissedSuggestions')} onPress={() => setDismissedSuggestionIds(new Set())} /> : null}
+          </View>
+          <Text style={styles.muted}>{t('suggestionsDescription')}</Text>
           {suggestions.length === 0
-            ? <Text style={styles.muted}>No unlinked payments.</Text>
-            : suggestions.slice(0, 8).map((record) => (
-              <View key={record.payment_record_id} style={{ borderTopColor: colors.line, borderTopWidth: 1, gap: 6, paddingTop: 10 }}>
-                <Text style={{ color: colors.ink, fontWeight: '700' }}>{record.record_title}</Text>
-                <Text style={styles.muted}>{record.billing_month ? formatMonth(record.billing_month) : 'Month unknown'} · {categoryLabel(record.category_code)}</Text>
-                <SecondaryButton label="Use for recurring plan" onPress={() => selectSuggestion(record)} disabled={Boolean(busyKey)} />
-              </View>
-            ))}
+            ? <Text style={styles.muted}>{t('noUnlinkedPayments')}</Text>
+            : visibleSuggestions.length === 0
+              ? <Text style={styles.muted}>{t('suggestionsHidden')}</Text>
+              : visibleSuggestions.slice(0, 8).map((record) => (
+                <View key={record.payment_record_id} style={paymentsScreenStyles.suggestionRow}>
+                  <View style={paymentsScreenStyles.suggestionTitleRow}>
+                    <Text style={[paymentsScreenStyles.planTitle, paymentsScreenStyles.suggestionTitle]}>{record.record_title}</Text>
+                    <View style={paymentsScreenStyles.suggestionActions}>
+                      <PaymentActionButton icon="add" label={t('usePlan')} accessibilityLabel={t('useRecordAsPlan', { title: record.record_title })} onPress={() => selectSuggestion(record)} disabled={Boolean(busyKey)} primary />
+                      <PaymentActionButton
+                        icon="delete"
+                        label={t('dismissSuggestion')}
+                        accessibilityLabel={t('dismissRecordSuggestion', { title: record.record_title })}
+                        onPress={() => setDismissedSuggestionIds((current) => new Set(current).add(record.payment_record_id))}
+                        disabled={Boolean(busyKey)}
+                        danger
+                        iconOnly
+                      />
+                    </View>
+                  </View>
+                  <View style={paymentsScreenStyles.suggestionMeta}>
+                    <View style={paymentsScreenStyles.dateRangeChip}>
+                      <Text style={paymentsScreenStyles.dateRangeText}>{record.billing_month ? displayMonth(record.billing_month) : t('monthUnknown')}</Text>
+                    </View>
+                    <Text style={paymentsScreenStyles.categoryChip}>{categoryLabel(record.category_code, t)}</Text>
+                  </View>
+                </View>
+              ))}
         </Card>
 
         <Card>
           <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 3 }}>
-              <SectionTitle>Payment history</SectionTitle>
-              <Text style={styles.muted}>Payments you marked as paid.</Text>
+              <SectionTitle>{t('paymentHistory')}</SectionTitle>
+              <Text style={styles.muted}>{t('paymentsMarkedByYou')}</Text>
             </View>
             {history.length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Delete all ${history.length} payment history records`}
-                accessibilityState={{ disabled: Boolean(busyKey) }}
-                disabled={Boolean(busyKey)}
+              <PaymentActionButton
+                icon="delete"
+                label={bulkDeleteProgress ? `${bulkDeleteProgress.current}/${bulkDeleteProgress.total}` : t('deleteAllHistory')}
+                accessibilityLabel={t('deleteAllHistoryTitle')}
                 onPress={confirmDeleteAllHistory}
-                style={{ alignItems: 'center', borderColor: '#F0C8C4', borderRadius: 10, borderWidth: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 }}
-              >
-                <Text style={{ color: colors.danger, fontWeight: '700' }}>{bulkDeleteProgress ? `Deleting ${bulkDeleteProgress.current}/${bulkDeleteProgress.total}…` : 'Delete all'}</Text>
-              </Pressable>
+                disabled={Boolean(busyKey)}
+                danger
+              />
             ) : null}
           </View>
           {history.length === 0
-            ? <Text style={styles.muted}>No completed payment records yet.</Text>
+            ? <Text style={styles.muted}>{t('noPaidHistory')}</Text>
             : history.map((record) => (
-              <View key={record.payment_record_id} style={{ alignItems: 'center', borderTopColor: colors.line, borderTopWidth: 1, flexDirection: 'row', gap: 12, justifyContent: 'space-between', paddingTop: 10 }}>
+              <View key={record.payment_record_id} style={paymentsScreenStyles.historyRow}>
                 <View style={{ flex: 1, gap: 3 }}>
                   <Text style={{ color: colors.ink, fontWeight: '700' }}>{record.record_title}</Text>
-                  <Text style={styles.muted}>{record.billing_month ? formatMonth(record.billing_month) : 'Month unknown'} · {recordedLabel(record)}</Text>
+                  <View style={paymentsScreenStyles.suggestionMeta}>
+                    <View style={paymentsScreenStyles.dateRangeChip}><Text style={paymentsScreenStyles.dateRangeText}>{record.billing_month ? displayMonth(record.billing_month) : t('monthUnknown')}</Text></View>
+                    <Text style={paymentsScreenStyles.paidAtText}>{recordedLabel(record, t)}</Text>
+                  </View>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Delete ${record.record_title} payment history record`}
-                  accessibilityState={{ disabled: Boolean(busyKey) }}
-                  disabled={Boolean(busyKey)}
+                <PaymentActionButton
+                  icon="delete"
+                  label={busyKey === `delete-record:${record.payment_record_id}` ? t('deleting') : t('delete')}
+                  accessibilityLabel={t('deleteHistoryBody', { title: record.record_title })}
                   onPress={() => confirmDeleteHistoryRecord(record)}
-                  style={{ alignItems: 'center', borderColor: '#F0C8C4', borderRadius: 10, borderWidth: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 12 }}
-                >
-                  <Text style={{ color: colors.danger, fontWeight: '700' }}>{busyKey === `delete-record:${record.payment_record_id}` ? 'Deleting…' : 'Delete'}</Text>
-                </Pressable>
+                  disabled={Boolean(busyKey)}
+                  danger
+                />
               </View>
             ))}
         </Card>
       </ScrollView>
 
       <Modal visible={editorOpen} transparent animationType="slide" onRequestClose={closeEditor}>
-        <View style={{ backgroundColor: 'rgba(23,33,43,0.40)', flex: 1, justifyContent: 'flex-end' }}>
-          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-            <ScrollView keyboardShouldPersistTaps="handled" style={{ backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, maxHeight: '90%' }} contentContainerStyle={{ gap: 16, padding: 20, paddingBottom: 32 }}>
-              <View style={{ gap: 4 }}>
-                <Text style={{ color: colors.ink, fontSize: 22, fontWeight: '800' }}>{editingScheduleId === undefined ? 'Add payment plan' : 'Edit payment plan'}</Text>
-                <Text style={styles.muted}>{editingScheduleId === undefined ? 'Choose what to track and for which months.' : 'Changes apply to this plan. Saved payment history remains.'}</Text>
+        <View style={paymentsScreenStyles.modalOverlay}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={paymentsScreenStyles.modalKeyboardArea}>
+            <View style={paymentsScreenStyles.modalSheet}>
+              <View style={paymentsScreenStyles.modalHeader}>
+                <View style={paymentsScreenStyles.modalHandle} />
+                <View style={paymentsScreenStyles.modalHeadingRow}>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={paymentsScreenStyles.modalTitle}>{editingScheduleId === undefined ? t('addPaymentPlan') : t('editPaymentPlan')}</Text>
+                    <Text style={paymentsScreenStyles.modalSubtitle}>{editingScheduleId === undefined ? t('newPlanSubtitle') : t('editPlanSubtitle')}</Text>
+                  </View>
+                  <PaymentActionButton icon="close" label={t('close')} accessibilityLabel={t('closePlanForm')} onPress={closeEditor} disabled={busyKey === 'save-plan'} iconOnly />
+                </View>
               </View>
-              <Field label="Plan name" value={title} onChangeText={setTitle} placeholder="e.g. Apartment rent" autoCapitalize="sentences" error={formError} />
-              <ChoiceGroup label="Type" value={category.code} options={CATEGORIES} onChange={(code) => setCategory(CATEGORIES.find((item) => item.code === code) || CATEGORIES[0]!)} />
-              <ChoiceGroup label="Payment method" value={method.code} options={METHODS} onChange={(code) => setMethod(METHODS.find((item) => item.code === code) || METHODS[0]!)} />
-              <Field label="Start month" value={startMonth} onChangeText={setStartMonth} placeholder="YYYY-MM" keyboardType="numbers-and-punctuation" />
-              <Field label="Expected end month" value={endMonth} onChangeText={setEndMonth} placeholder="YYYY-MM" keyboardType="numbers-and-punctuation" />
-              <PrimaryButton label={busyKey === 'save-plan' ? 'Saving…' : editingScheduleId === undefined ? 'Save payment plan' : 'Save changes'} onPress={() => void savePlan()} disabled={busyKey === 'save-plan'} />
-              <SecondaryButton label="Cancel" onPress={closeEditor} disabled={busyKey === 'save-plan'} />
-            </ScrollView>
+              <ScrollView keyboardShouldPersistTaps="handled" style={paymentsScreenStyles.modalScroll} contentContainerStyle={[paymentsScreenStyles.modalContent, { paddingBottom: Math.max(24, insets.bottom + 16) }]}>
+              <Field label={t('planName')} value={title} onChangeText={setTitle} placeholder={t('planNamePlaceholder')} autoCapitalize="sentences" error={formError} />
+              <ChoiceGroup label={t('type')} value={category.code} options={CATEGORIES.map((item) => ({ ...item, label: categoryLabel(item.code, t) }))} onChange={(code) => setCategory(CATEGORIES.find((item) => item.code === code) || CATEGORIES[0]!)} />
+              <ChoiceGroup label={t('paymentMethod')} value={method.code} options={METHODS.map((item) => ({ ...item, label: methodLabel(item.code, t) }))} onChange={(code) => setMethod(METHODS.find((item) => item.code === code) || METHODS[0]!)} />
+              <Field label={t('startMonth')} value={startMonth} onChangeText={setStartMonth} placeholder="YYYY-MM" keyboardType="numbers-and-punctuation" />
+              <Field label={t('expectedEndMonth')} value={endMonth} onChangeText={setEndMonth} placeholder="YYYY-MM" keyboardType="numbers-and-punctuation" />
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: busyKey === 'save-plan' }} onPress={() => void savePlan()} disabled={busyKey === 'save-plan'} style={({ pressed }) => [paymentsScreenStyles.modalSaveButton, busyKey === 'save-plan' && paymentsScreenStyles.actionButtonDisabled, pressed && busyKey !== 'save-plan' && paymentsScreenStyles.actionButtonPressed]}>
+                  <Text style={paymentsScreenStyles.modalSaveText}>{busyKey === 'save-plan' ? t('saving') : editingScheduleId === undefined ? t('savePaymentPlan') : t('saveChanges')}</Text>
+                </Pressable>
+                <Pressable accessibilityRole="button" accessibilityState={{ disabled: busyKey === 'save-plan' }} onPress={closeEditor} disabled={busyKey === 'save-plan'} style={({ pressed }) => [paymentsScreenStyles.modalCancelButton, busyKey === 'save-plan' && paymentsScreenStyles.actionButtonDisabled, pressed && busyKey !== 'save-plan' && paymentsScreenStyles.actionButtonPressed]}>
+                  <Text style={paymentsScreenStyles.modalCancelText}>{t('cancel')}</Text>
+                </Pressable>
+              </ScrollView>
+            </View>
           </KeyboardAvoidingView>
         </View>
       </Modal>
     </>
   );
 }
+
+const paymentsScreenStyles = StyleSheet.create({
+  content: { paddingTop: 20 },
+  header: { backgroundColor: billUiColors.blue, backgroundImage: 'linear-gradient(120deg, #0862D8 0%, #1A73E8 58%, #43A5F7 100%)', boxShadow: '0 3px 7px rgba(25, 59, 115, 0.14)', marginHorizontal: -20, marginTop: -20, minHeight: 210, overflow: 'hidden', paddingBottom: 45, paddingHorizontal: 20, position: 'relative' },
+  headerWaves: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  headerWaveBack: { backgroundColor: '#B8DDFF', borderRadius: 999, bottom: -48, height: 104, position: 'absolute', right: '-22%', transform: [{ rotate: '7deg' }], width: '142%' },
+  headerWaveFront: { backgroundColor: billUiColors.canvas, borderRadius: 999, bottom: -89, height: 114, left: '-22%', position: 'absolute', transform: [{ rotate: '-6deg' }], width: '126%' },
+  headerCopy: { gap: 4, position: 'relative' },
+  headerTitle: { color: colors.white, fontSize: 32, fontWeight: '700' },
+  headerSubtitle: { color: colors.white, fontSize: 14, lineHeight: 20, maxWidth: 300 },
+  modalOverlay: { backgroundColor: 'rgba(18,33,63,0.46)', flex: 1, justifyContent: 'flex-end' },
+  modalKeyboardArea: { justifyContent: 'flex-end', width: '100%' },
+  modalSheet: { backgroundColor: billUiColors.white, borderColor: billUiColors.blueLine, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, maxHeight: '92%', overflow: 'hidden', width: '100%' },
+  modalHeader: { borderBottomColor: billUiColors.blueLine, borderBottomWidth: 1, gap: 10, paddingBottom: 14, paddingHorizontal: 20, paddingTop: 10 },
+  modalHandle: { alignSelf: 'center', backgroundColor: '#C7D7E8', borderRadius: 99, height: 4, width: 38 },
+  modalHeadingRow: { alignItems: 'center', flexDirection: 'row', gap: 12 },
+  modalTitle: { color: billUiColors.ink, fontSize: 20, fontWeight: '700' },
+  modalSubtitle: { color: billUiColors.muted, fontSize: 13, lineHeight: 18 },
+  modalScroll: { flexShrink: 1 },
+  modalContent: { gap: 14, paddingHorizontal: 20, paddingTop: 16 },
+  modalSaveButton: { alignItems: 'center', backgroundColor: billUiColors.blue, borderRadius: 12, justifyContent: 'center', minHeight: 48, paddingHorizontal: 16 },
+  modalSaveText: { color: billUiColors.white, fontSize: 15, fontWeight: '700' },
+  modalCancelButton: { alignItems: 'center', borderRadius: 10, justifyContent: 'center', minHeight: 44 },
+  modalCancelText: { color: billUiColors.blueDeep, fontSize: 14, fontWeight: '700' },
+  choiceOption: { backgroundColor: billUiColors.white, borderColor: billUiColors.blueLine, borderRadius: 10, borderWidth: 1, flexBasis: '46%', flexGrow: 1, justifyContent: 'center', minHeight: 44, paddingHorizontal: 10, paddingVertical: 8 },
+  choiceOptionSelected: { backgroundColor: billUiColors.blueLight, borderColor: billUiColors.blue, borderWidth: 1.5 },
+  choiceOptionText: { color: billUiColors.muted, fontSize: 12, fontWeight: '600' },
+  choiceOptionTextSelected: { color: billUiColors.blueDeep, fontWeight: '700' },
+  progressSummary: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  progressCount: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  progressPercent: { color: billUiColors.blueDeep, fontSize: 16, fontWeight: '700' },
+  progressTrack: { backgroundColor: colors.line, borderRadius: 99, height: 8, overflow: 'hidden' },
+  progressFill: { backgroundColor: billUiColors.blue, borderRadius: 99, height: '100%' },
+  planCard: { backgroundColor: '#FAFCFE', borderColor: colors.line, borderRadius: 12, borderWidth: 1, gap: 10, padding: 12 },
+  planTitle: { color: colors.ink, fontSize: 16, fontWeight: '700' },
+  monthGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
+  monthCell: { alignItems: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderRadius: 10, borderWidth: 1, flexBasis: '30%', flexGrow: 1, gap: 1, height: 76, justifyContent: 'center', minWidth: 76, paddingHorizontal: 4 },
+  monthCellInactive: { backgroundColor: colors.canvas },
+  monthCellPaid: { backgroundColor: '#E9F6F1', borderColor: colors.success },
+  monthCellCurrent: { backgroundColor: billUiColors.blueLight, borderColor: '#8AB9EA' },
+  monthCellPressed: { opacity: 0.72 },
+  monthLabel: { color: colors.ink, fontSize: 11, fontWeight: '700' },
+  monthLabelInactive: { color: colors.muted },
+  monthLabelCurrent: { color: billUiColors.blueDeep },
+  monthMark: { color: billUiColors.blue, fontSize: 18, fontWeight: '800', lineHeight: 21 },
+  monthMarkPaid: { color: colors.success },
+  monthMarkCurrent: { color: billUiColors.blueDeep },
+  monthState: { color: colors.muted, fontSize: 10, lineHeight: 13, textAlign: 'center' },
+  monthStatePaid: { color: colors.success, fontWeight: '600' },
+  planActions: { flexDirection: 'row', gap: 8 },
+  actionButton: { alignItems: 'center', backgroundColor: billUiColors.blueLight, borderColor: billUiColors.blueLine, borderRadius: 10, borderWidth: 1, flexDirection: 'row', gap: 6, justifyContent: 'center', minHeight: 44, paddingHorizontal: 10 },
+  actionButtonPrimary: { backgroundColor: billUiColors.blue, borderColor: billUiColors.blue },
+  actionButtonDanger: { backgroundColor: billUiColors.dangerLight, borderColor: '#F6C9CE' },
+  actionButtonIconOnly: { height: 44, paddingHorizontal: 0, width: 44 },
+  actionButtonDisabled: { opacity: 0.5 },
+  actionButtonPressed: { opacity: 0.72 },
+  actionCaption: { color: billUiColors.ink, fontSize: 12, fontWeight: '700' },
+  actionCaptionPrimary: { color: billUiColors.white },
+  actionCaptionDanger: { color: billUiColors.danger },
+  glyphCanvas: { alignItems: 'center', height: 20, justifyContent: 'center', position: 'relative', width: 20 },
+  pencilBody: { borderRadius: 2, height: 15, position: 'absolute', transform: [{ rotate: '42deg' }], width: 4 },
+  pencilTip: { borderLeftColor: 'transparent', borderLeftWidth: 3, borderRightColor: 'transparent', borderRightWidth: 3, borderTopWidth: 5, bottom: 1, position: 'absolute', transform: [{ rotate: '42deg' }] },
+  binHandle: { borderRadius: 1, height: 2, position: 'absolute', top: 1, width: 7 },
+  binLid: { borderRadius: 1, height: 2, position: 'absolute', top: 4, width: 16 },
+  binBody: { alignItems: 'center', borderBottomLeftRadius: 3, borderBottomRightRadius: 3, borderBottomWidth: 1.7, borderLeftWidth: 1.7, borderRightWidth: 1.7, flexDirection: 'row', gap: 3, height: 11, justifyContent: 'center', position: 'absolute', top: 7, width: 12 },
+  binLine: { borderRadius: 1, height: 6, width: 1.5 },
+  dateRangeChip: { alignSelf: 'flex-start', backgroundColor: billUiColors.blueLight, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5 },
+  dateRangeText: { color: billUiColors.blueDeep, fontSize: 11, fontWeight: '700' },
+  categoryChip: { alignSelf: 'flex-start', backgroundColor: '#F1F4F8', borderRadius: 8, color: colors.muted, fontSize: 11, fontWeight: '600', overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 5 },
+  suggestionRow: { borderTopColor: colors.line, borderTopWidth: 1, gap: 9, paddingTop: 12 },
+  suggestionTitleRow: { alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' },
+  suggestionTitle: { flex: 1, minWidth: 0 },
+  suggestionActions: { alignItems: 'center', flexDirection: 'row', flexShrink: 0, gap: 6 },
+  suggestionHeader: { alignItems: 'center', flexDirection: 'row', gap: 8, justifyContent: 'space-between' },
+  suggestionMeta: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  historyRow: { alignItems: 'center', borderTopColor: colors.line, borderTopWidth: 1, flexDirection: 'row', gap: 12, justifyContent: 'space-between', paddingTop: 10 },
+  paidAtText: { color: colors.success, fontSize: 11, fontWeight: '600' },
+});

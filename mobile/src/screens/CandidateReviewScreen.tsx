@@ -14,6 +14,7 @@ import { formatDate } from '../utils/format';
 import { colors, styles } from '../theme';
 import { syncAfterFirstTodoSave } from '../notifications/device';
 import { getTaskPlanNotificationPreference } from '../notifications/taskPlanPreference';
+import { useUiLanguage } from '../localization/UiLanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CandidateReview' | 'ProposedTaskCombo'>;
 
@@ -26,29 +27,35 @@ function SelectionCircle({ selected, disabled, onPress, label }: { selected: boo
 }
 
 function CandidatePaymentFacts({ candidate }: { candidate: MockAiCandidate }) {
-  if (!candidate.payment_detected) return <Text style={styles.muted}>No payment record will be created from this candidate.</Text>;
-  const amount = candidate.amount_minor === null ? 'Amount: not confirmed' : `Amount: ${candidate.amount_minor} ${candidate.currency_code || ''}`.trim();
-  return <Text style={styles.muted}>Payment detected · {amount} · Billing month: {candidate.billing_month || 'not confirmed'} · saved as unpaid</Text>;
+  const { t } = useUiLanguage();
+  if (!candidate.payment_detected) return <Text style={styles.muted}>{t('candidateNoPayment')}</Text>;
+  const amount = candidate.amount_minor === null ? t('amountUnconfirmed') : t('amountValue', { amount: `${candidate.amount_minor} ${candidate.currency_code || ''}`.trim() });
+  return <Text style={styles.muted}>{t('paymentDetectedSummary')} · {amount} · {t('billingMonthValue', { month: candidate.billing_month || t('monthUnknown') })} · {t('savedAsUnpaid')}</Text>;
 }
 
 function CandidateDetails({ candidate, selected, draft, deadline, onChange }: { candidate: MockAiCandidate; selected: boolean; draft: CandidateDraft; deadline: string | null; onChange: (draft: CandidateDraft) => void }) {
+  const { t } = useUiLanguage();
   const editable = selected && candidate.role === 'subtask';
   const validation = editable ? validateCandidateDraft(draft, { minDate: new Date().toISOString().slice(0, 10), maxDate: deadline || undefined }) : null;
+  const localizedValidation = validation === 'Each selected candidate needs task content.' ? t('validationTaskContent')
+    : validation === 'Due date must use YYYY-MM-DD or blank.' ? t('validationDateFormat')
+      : validation === 'A subtask date cannot be before today.' ? t('validationDateBeforeToday')
+        : validation === 'A subtask date cannot be after the document deadline.' ? t('validationDateAfterDeadline') : validation;
 
   return <View style={{ gap: 8 }}>
     <Text style={{ color: colors.ink }}>{candidate.action}</Text>
     <CandidatePaymentFacts candidate={candidate} />
-    {candidate.important_note ? <Text style={styles.muted}>Important note: {candidate.important_note}</Text> : null}
+    {candidate.important_note ? <Text style={styles.muted}>{t('importantNoteLabel', { note: candidate.important_note })}</Text> : null}
     {candidate.role === 'goal' ? <>
-      <Text style={styles.muted}>This is the fixed main goal of the combo.</Text>
-      <Text style={styles.muted}>{candidate.due_at ? `Document deadline: ${formatDate(candidate.due_at)}` : 'Document deadline: not confirmed'}</Text>
+      <Text style={styles.muted}>{t('fixedMainGoal')}</Text>
+      <Text style={styles.muted}>{candidate.due_at ? t('documentDeadlineValue', { date: formatDate(candidate.due_at) }) : t('documentDeadlineUnknown')}</Text>
     </> : editable ? <View style={{ gap: 10 }}>
-      <Text style={styles.muted}>You can adjust this subtask after selecting the combo. Its title and the document deadline stay fixed.</Text>
-      <Field label="Task content" value={draft.action} onChangeText={(action) => onChange({ ...draft, action })} autoCapitalize="sentences" />
-      <Field label="Important note" value={draft.importantNote} onChangeText={(importantNote) => onChange({ ...draft, importantNote })} autoCapitalize="sentences" />
-      <Field label="Subtask date (optional)" value={draft.dueAt} onChangeText={(dueAt) => onChange({ ...draft, dueAt })} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
-      {validation ? <Text style={styles.error}>{validation}</Text> : null}
-    </View> : <Text style={styles.muted}>{candidate.due_at ? `Suggested subtask date: ${formatDate(candidate.due_at)}` : 'Subtask date: not confirmed'}</Text>}
+      <Text style={styles.muted}>{t('subtaskEditHelp')}</Text>
+      <Field label={t('taskContentLabel')} value={draft.action} onChangeText={(action) => onChange({ ...draft, action })} autoCapitalize="sentences" />
+      <Field label={t('importantNoteOptional')} value={draft.importantNote} onChangeText={(importantNote) => onChange({ ...draft, importantNote })} autoCapitalize="sentences" />
+      <Field label={t('subtaskDateOptional')} value={draft.dueAt} onChangeText={(dueAt) => onChange({ ...draft, dueAt })} placeholder={t('dateFormat')} keyboardType="numbers-and-punctuation" />
+      {localizedValidation ? <Text style={styles.error}>{localizedValidation}</Text> : null}
+    </View> : <Text style={styles.muted}>{candidate.due_at ? t('suggestedSubtaskDate', { date: formatDate(candidate.due_at) }) : t('subtaskDateUnknown')}</Text>}
   </View>;
 }
 
@@ -65,49 +72,53 @@ function ComboButton({ label, onPress, disabled = false, secondary = false }: { 
 }
 
 function TaskPlanCard({ goal, subtasks, selected, saved, draftFor, deadline, onToggle, onChange, onRemove, onMove }: { goal: MockAiCandidate; subtasks: MockAiCandidate[]; selected: boolean; saved: boolean; draftFor: (candidate: MockAiCandidate) => CandidateDraft; deadline: string | null; onToggle: () => void; onChange: (candidateKey: string, draft: CandidateDraft) => void; onRemove: (candidateKey: string) => void; onMove: (candidateKey: string, direction: 'up' | 'down') => void }) {
+  const { t } = useUiLanguage();
+  const importance = (code: string) => t(`importance${code.replace(/^./, (letter) => letter.toUpperCase())}` as 'importanceUnknown');
   return <View style={[comboStyles.package, selected && comboStyles.packageSelected]}>
-    <Pressable accessibilityRole="checkbox" accessibilityLabel="Select this complete task combo" accessibilityState={{ checked: selected || saved, disabled: saved }} disabled={saved} onPress={onToggle} style={comboStyles.packageSelect}>
+    <Pressable accessibilityRole="checkbox" accessibilityLabel={t('completeTaskCombo')} accessibilityState={{ checked: selected || saved, disabled: saved }} disabled={saved} onPress={onToggle} style={comboStyles.packageSelect}>
       <View style={[comboStyles.checkbox, (selected || saved) && comboStyles.checkboxSelected]}>{selected || saved ? <Text style={comboStyles.checkboxTick}>✓</Text> : null}</View>
       <View style={comboStyles.packageCopy}>
-        <Text style={comboStyles.packageTitle}>Complete task combo</Text>
-        <Text style={comboStyles.muted}>{selected ? 'The goal and all subtasks will be saved together.' : 'Select the full package to save it to ToDo.'}</Text>
+        <Text style={comboStyles.packageTitle}>{t('completeTaskCombo')}</Text>
+        <Text style={comboStyles.muted}>{selected ? t('taskComboTogether') : t('selectPackageToSave')}</Text>
       </View>
     </Pressable>
 
     <View style={comboStyles.goalSection}>
-      <Text style={comboStyles.sectionLabel}>Main goal</Text>
+      <Text style={comboStyles.sectionLabel}>{t('mainGoal')}</Text>
       <Text style={comboStyles.goalTitle}>{goal.title}</Text>
-      <Text style={comboStyles.muted}>Page {goal.source_page_no} | Importance {goal.importance_code}</Text>
+      <Text style={comboStyles.muted}>{t('pageValue', { page: String(goal.source_page_no ?? '') })} | {t('importanceLabel')}: {importance(goal.importance_code)}</Text>
       <CandidateDetails candidate={goal} selected={selected} draft={draftFor(goal)} deadline={deadline} onChange={() => undefined} />
     </View>
 
     <View style={comboStyles.subtasksSection}>
-      <Text style={comboStyles.sectionLabel}>Subtasks</Text>
+      <Text style={comboStyles.sectionLabel}>{t('subtasksHeading')}</Text>
       {subtasks.length > 0 ? <View style={comboStyles.subtaskTree}>{subtasks.map((candidate, index) => <View key={candidate.candidate_key} style={comboStyles.subtask}>
         <View style={comboStyles.subtaskHeading}>
           <Text style={comboStyles.subtaskIndex}>{index + 1}</Text>
           <View style={comboStyles.subtaskCopy}>
             <Text style={comboStyles.subtaskTitle}>{candidate.title}</Text>
-            <Text style={comboStyles.muted}>{candidate.source_page_no ? `Page ${candidate.source_page_no}` : 'Added by you'} | Importance {candidate.importance_code}</Text>
+            <Text style={comboStyles.muted}>{candidate.source_page_no ? t('pageValue', { page: String(candidate.source_page_no) }) : t('addedByYou')} | {t('importanceLabel')}: {importance(candidate.importance_code)}</Text>
           </View>
           <View style={comboStyles.subtaskActions}>
-            <ComboActionButton label={`Move subtask ${index + 1} up`} icon="up" onPress={() => onMove(candidate.candidate_key, 'up')} disabled={index === 0 || saved} />
-            <ComboActionButton label={`Move subtask ${index + 1} down`} icon="down" onPress={() => onMove(candidate.candidate_key, 'down')} disabled={index === subtasks.length - 1 || saved} />
-            <ComboActionButton label={`Remove subtask ${index + 1}`} icon="remove" onPress={() => onRemove(candidate.candidate_key)} disabled={saved} />
+            <ComboActionButton label={t('moveSubtaskUp', { index: index + 1 })} icon="up" onPress={() => onMove(candidate.candidate_key, 'up')} disabled={index === 0 || saved} />
+            <ComboActionButton label={t('moveSubtaskDown', { index: index + 1 })} icon="down" onPress={() => onMove(candidate.candidate_key, 'down')} disabled={index === subtasks.length - 1 || saved} />
+            <ComboActionButton label={t('removeSubtaskA11y', { index: index + 1 })} icon="remove" onPress={() => onRemove(candidate.candidate_key)} disabled={saved} />
           </View>
         </View>
         <CandidateDetails candidate={candidate} selected={selected} draft={draftFor(candidate)} deadline={deadline} onChange={(draft) => onChange(candidate.candidate_key, draft)} />
-      </View>)}</View> : <Text style={comboStyles.muted}>This combo has one main goal and no additional subtasks.</Text>}
+      </View>)}</View> : <Text style={comboStyles.muted}>{t('noExtraSubtasks')}</Text>}
     </View>
   </View>;
 }
 
 function StandaloneCandidateCard({ candidate, selected, saved, onToggle }: { candidate: MockAiCandidate; selected: boolean; saved: boolean; onToggle: () => void }) {
-  return <Card><View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}><SelectionCircle selected={selected || saved} disabled={saved} onPress={onToggle} label={`Select ${candidate.title}`} /><View style={{ flex: 1, gap: 5 }}><Text style={{ color: colors.ink, fontSize: 17, fontWeight: '800' }}>{candidate.title}</Text><Text style={styles.muted}>{candidate.action || 'No action description was returned.'}</Text><Text style={styles.muted}>{candidate.due_at ? `Due ${formatDate(candidate.due_at)}` : 'Due date: not confirmed'} · Page {candidate.source_page_no ?? 'not specified'}</Text><CandidatePaymentFacts candidate={candidate} />{candidate.important_note ? <Text style={styles.muted}>Important note: {candidate.important_note}</Text> : null}</View></View></Card>;
+  const { t } = useUiLanguage();
+  return <Card><View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}><SelectionCircle selected={selected || saved} disabled={saved} onPress={onToggle} label={t('selectCandidateA11y', { title: candidate.title })} /><View style={{ flex: 1, gap: 5 }}><Text style={{ color: colors.ink, fontSize: 17, fontWeight: '800' }}>{candidate.title}</Text><Text style={styles.muted}>{candidate.action || t('noActionDescription')}</Text><Text style={styles.muted}>{candidate.due_at ? t('dueDateValue', { date: formatDate(candidate.due_at) }) : t('dueDateUnknown')} · {candidate.source_page_no ? t('pageValue', { page: String(candidate.source_page_no) }) : t('pageUnspecified')}</Text><CandidatePaymentFacts candidate={candidate} />{candidate.important_note ? <Text style={styles.muted}>{t('importantNoteLabel', { note: candidate.important_note })}</Text> : null}</View></View></Card>;
 }
 
 export function CandidateReviewScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const { t } = useUiLanguage();
   const { token, user, signOut } = useAuth();
   const { result, analysisSessionId, candidateDrafts, selectedCandidateKeys, savedCandidateKeys, toggleCandidateGroup, addCandidate, removeCandidate, moveSubtask, updateCandidateDraft, markCandidatesSaved, reset } = useDocumentFlow();
   const [saving, setSaving] = useState(false);
@@ -138,13 +149,13 @@ export function CandidateReviewScreen({ navigation }: Props) {
   const leaveHomeAfterCleanup = async () => { await purgeTransientAnalysis(); leaveHome(); };
   const cancel = () => {
     if (!hasDraftChanges) { void leaveHomeAfterCleanup(); return; }
-    Alert.alert('Discard task combo?', 'Your selection and subtask edits will be removed from this local draft.', [{ text: 'Keep reviewing', style: 'cancel' }, { text: 'Discard', style: 'destructive', onPress: () => { void leaveHomeAfterCleanup(); } }]);
+    Alert.alert(t('discardComboTitle'), t('discardComboBody'), [{ text: t('keepReviewing'), style: 'cancel' }, { text: t('discard'), style: 'destructive', onPress: () => { void leaveHomeAfterCleanup(); } }]);
   };
 
   const addSubtask = () => {
     const title = newSubtaskTitle.trim();
     const action = newSubtaskAction.trim();
-    if (!title) { setAddError('Enter a short title for the new subtask.'); return; }
+    if (!title) { setAddError(t('enterSubtaskTitle')); return; }
     const draft = { action, importantNote: newSubtaskNote.trim(), dueAt: newSubtaskDueAt.trim() };
     const validation = validateCandidateDraft(draft, { minDate: new Date().toISOString().slice(0, 10), maxDate: result?.task_plan?.due_at || undefined });
     if (validation) { setAddError(validation); return; }
@@ -184,7 +195,7 @@ export function CandidateReviewScreen({ navigation }: Props) {
     if (!token || !result) return;
     if (!result.task_plan) {
       const standalone = candidates.filter((candidate) => candidate.role === 'standalone' && selectedCandidateKeys.includes(candidate.candidate_key) && !savedCandidateKeys.includes(candidate.candidate_key));
-      if (standalone.length === 0) { setError('Select at least one action candidate before saving.'); return; }
+      if (standalone.length === 0) { setError(t('selectCandidateBeforeSave')); return; }
       setSaving(true);
       setError(undefined);
       let savedAny = false;
@@ -214,9 +225,9 @@ export function CandidateReviewScreen({ navigation }: Props) {
       return;
     }
     if (!goal) return;
-    if (!planSelected) { setError('Select the complete task combo before saving.'); return; }
+    if (!planSelected) { setError(t('selectComboBeforeSave')); return; }
     const invalid = selected.find((candidate) => validateCandidateDraft(draftFor(candidate), { minDate: new Date().toISOString().slice(0, 10), maxDate: result.task_plan?.due_at || undefined }) !== null);
-    if (invalid) { setError('Please fix the selected subtask content or date before saving.'); return; }
+    if (invalid) { setError(t('fixSubtaskBeforeSave')); return; }
     setSaving(true);
     setError(undefined);
     try {
@@ -270,67 +281,67 @@ export function CandidateReviewScreen({ navigation }: Props) {
     }
   };
 
-  if (!result) return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><StateMessage message="No analysis result is available." actionLabel="Start again" onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView>;
+  if (!result) return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><StateMessage message={t('noAnalysisResult')} actionLabel={t('startAgain')} onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView>;
   if (!result.task_plan) return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <Text style={styles.title}>Review action candidates</Text>
-    <Text style={styles.subtitle}>Select the standalone actions you confirmed. Each selected action is saved as its own ToDo.</Text>
+    <Text style={styles.title}>{t('reviewActionCandidates')}</Text>
+    <Text style={styles.subtitle}>{t('selectCandidatesHelp')}</Text>
     {error ? <StateMessage message={error} /> : null}
     {candidates.filter((candidate) => candidate.role === 'standalone').map((candidate) => <StandaloneCandidateCard key={candidate.candidate_key} candidate={candidate} selected={selectedCandidateKeys.includes(candidate.candidate_key)} saved={savedCandidateKeys.includes(candidate.candidate_key)} onToggle={() => toggleCandidateGroup([candidate.candidate_key])} />)}
-    <PrimaryButton label={saving ? 'Saving candidates…' : 'Save selected ToDos'} onPress={() => void save()} disabled={saving || !candidates.some((candidate) => candidate.role === 'standalone' && selectedCandidateKeys.includes(candidate.candidate_key))} />
-    <SecondaryButton label="Back to explanation" onPress={() => navigation.goBack()} disabled={saving} />
-    <SecondaryButton label="Cancel" onPress={cancel} disabled={saving} />
+    <PrimaryButton label={saving ? t('savingCandidates') : t('saveSelectedTodos')} onPress={() => void save()} disabled={saving || !candidates.some((candidate) => candidate.role === 'standalone' && selectedCandidateKeys.includes(candidate.candidate_key))} />
+    <SecondaryButton label={t('backToExplanation')} onPress={() => navigation.goBack()} disabled={saving} />
+    <SecondaryButton label={t('cancel')} onPress={cancel} disabled={saving} />
   </ScrollView>;
-  if (!goal) return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><StateMessage message="The task plan result is missing its main goal." actionLabel="Start again" onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView>;
+  if (!goal) return <ScrollView style={styles.screen} contentContainerStyle={styles.content}><StateMessage message={t('missingTaskGoal')} actionLabel={t('startAgain')} onAction={() => navigation.navigate('DocumentPreparation')} /></ScrollView>;
   return <SafeAreaView edges={[]} style={comboStyles.screen}>
     <StatusBar style="light" />
     <ScrollView style={comboStyles.canvas} contentContainerStyle={[comboStyles.content, { paddingBottom: Math.max(20, insets.bottom + 12) }]}>
       <View style={[comboStyles.header, { paddingTop: insets.top + 10 }]}>
-        <Text accessibilityRole="header" style={comboStyles.headerTitle}>Proposed task combo</Text>
-        <Text style={comboStyles.headerSubtitle}>The goal and its subtasks form one package. Select the package together; you can adjust the subtask details after selecting it.</Text>
+        <Text accessibilityRole="header" style={comboStyles.headerTitle}>{t('proposedTaskCombo')}</Text>
+        <Text style={comboStyles.headerSubtitle}>{t('taskComboTogether')}</Text>
         <View pointerEvents="none" style={comboStyles.headerWave} />
       </View>
 
       <View style={comboStyles.summaryCard}>
-        <Text style={comboStyles.summaryLabel}>Task plan</Text>
+        <Text style={comboStyles.summaryLabel}>{t('taskPlan')}</Text>
         <Text style={comboStyles.summaryTitle}>{result.task_plan.title}</Text>
         <View style={comboStyles.summaryFacts}>
-          <View style={comboStyles.summaryFact}><Text style={comboStyles.factLabel}>Importance</Text><Text style={comboStyles.factValue}>{result.task_plan.document_importance_code}</Text></View>
-          <View style={comboStyles.summaryFact}><Text style={comboStyles.factLabel}>Deadline</Text><Text style={comboStyles.factValue}>{result.task_plan.due_at ? formatDate(result.task_plan.due_at) : 'Not confirmed'}</Text></View>
+          <View style={comboStyles.summaryFact}><Text style={comboStyles.factLabel}>{t('importanceLabel')}</Text><Text style={comboStyles.factValue}>{t(`importance${result.task_plan.document_importance_code.replace(/^./, (letter) => letter.toUpperCase())}` as 'importanceUnknown')}</Text></View>
+          <View style={comboStyles.summaryFact}><Text style={comboStyles.factLabel}>{t('deadlineLabel')}</Text><Text style={comboStyles.factValue}>{result.task_plan.due_at ? formatDate(result.task_plan.due_at) : t('dueUnconfirmed')}</Text></View>
         </View>
       </View>
 
       {error ? <StateMessage message={error} /> : null}
 
-      <TaskPlanCard goal={goal} subtasks={subtasks} selected={planSelected} saved={taskPlanKeys.every((key) => savedCandidateKeys.includes(key))} draftFor={draftFor} deadline={result.task_plan.due_at} onToggle={() => toggleCandidateGroup(taskPlanKeys)} onChange={(candidateKey, draft) => updateCandidateDraft(candidateKey, draft)} onRemove={(candidateKey) => Alert.alert('Remove subtask?', 'This removes the subtask from this local combo. It is not saved yet.', [{ text: 'Keep', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => removeCandidate(candidateKey) }])} onMove={moveSubtask} />
+      <TaskPlanCard goal={goal} subtasks={subtasks} selected={planSelected} saved={taskPlanKeys.every((key) => savedCandidateKeys.includes(key))} draftFor={draftFor} deadline={result.task_plan.due_at} onToggle={() => toggleCandidateGroup(taskPlanKeys)} onChange={(candidateKey, draft) => updateCandidateDraft(candidateKey, draft)} onRemove={(candidateKey) => Alert.alert(t('removeSubtaskTitle'), t('removeSubtaskBody'), [{ text: t('keep'), style: 'cancel' }, { text: t('deleteTask'), style: 'destructive', onPress: () => removeCandidate(candidateKey) }])} onMove={moveSubtask} />
 
-      <ComboButton label={addFormOpen ? 'Close add-subtask form' : 'Add subtask'} onPress={() => { setAddFormOpen((open) => !open); setAddError(undefined); }} disabled={saving} secondary />
+      <ComboButton label={addFormOpen ? t('closeSubtaskForm') : t('addSubtask')} onPress={() => { setAddFormOpen((open) => !open); setAddError(undefined); }} disabled={saving} secondary />
       {addFormOpen ? <View style={comboStyles.formCard}>
-        <Text style={comboStyles.formTitle}>Add a useful subtask</Text>
-        <Text style={comboStyles.muted}>Add only a task that is genuinely useful for this document. Its source page stays empty because you added it.</Text>
-        <Field label="Subtask title" value={newSubtaskTitle} onChangeText={setNewSubtaskTitle} autoCapitalize="sentences" placeholder="For example: Send the completed form" />
-        <Field label="What needs to be done" value={newSubtaskAction} onChangeText={setNewSubtaskAction} autoCapitalize="sentences" placeholder="Describe the action through its expected result" />
-        <Field label="Important note (optional)" value={newSubtaskNote} onChangeText={setNewSubtaskNote} autoCapitalize="sentences" />
-        <Field label="Subtask date (optional)" value={newSubtaskDueAt} onChangeText={setNewSubtaskDueAt} placeholder="YYYY-MM-DD" keyboardType="numbers-and-punctuation" />
+        <Text style={comboStyles.formTitle}>{t('usefulSubtaskTitle')}</Text>
+        <Text style={comboStyles.muted}>{t('addedSubtaskHelp')}</Text>
+        <Field label={t('subtaskTitle')} value={newSubtaskTitle} onChangeText={setNewSubtaskTitle} autoCapitalize="sentences" placeholder={t('taskTitleExample')} />
+        <Field label={t('taskActionLabel')} value={newSubtaskAction} onChangeText={setNewSubtaskAction} autoCapitalize="sentences" placeholder={t('taskActionPlaceholder')} />
+        <Field label={t('importantNoteOptional')} value={newSubtaskNote} onChangeText={setNewSubtaskNote} autoCapitalize="sentences" />
+        <Field label={t('subtaskDateOptional')} value={newSubtaskDueAt} onChangeText={setNewSubtaskDueAt} placeholder={t('dateFormat')} keyboardType="numbers-and-punctuation" />
         {addError ? <Text style={comboStyles.error}>{addError}</Text> : null}
-        <ComboButton label="Add subtask to this combo" onPress={addSubtask} />
+        <ComboButton label={t('addSubtaskToCombo')} onPress={addSubtask} />
       </View> : null}
 
-      <Text style={[comboStyles.selectionStatus, planSelected ? comboStyles.selectionStatusSelected : comboStyles.selectionStatusUnselected]}>{planSelected ? 'The complete combo is selected.' : 'Nothing will be saved until you select the complete combo.'}</Text>
+      <Text style={[comboStyles.selectionStatus, planSelected ? comboStyles.selectionStatusSelected : comboStyles.selectionStatusUnselected]}>{planSelected ? t('comboSelectedStatus') : t('comboNotSelectedStatus')}</Text>
       <View style={comboStyles.reminderCard}>
         <View style={comboStyles.reminderRow}>
-          <Pressable accessibilityRole="checkbox" accessibilityLabel="Enable Task Plan reminders" accessibilityState={{ checked: taskPlanNotificationsEnabled, disabled: saving }} disabled={saving} onPress={() => setTaskPlanNotificationsEnabled((enabled) => !enabled)} style={comboStyles.reminderToggle}>
+          <Pressable accessibilityRole="checkbox" accessibilityLabel={t('enableTaskPlanReminders')} accessibilityState={{ checked: taskPlanNotificationsEnabled, disabled: saving }} disabled={saving} onPress={() => setTaskPlanNotificationsEnabled((enabled) => !enabled)} style={comboStyles.reminderToggle}>
             <View style={[comboStyles.checkbox, taskPlanNotificationsEnabled && comboStyles.checkboxSelected]}>{taskPlanNotificationsEnabled ? <Text style={comboStyles.checkboxTick}>✓</Text> : null}</View>
-            <Text style={comboStyles.reminderTitle}>Enable reminders</Text>
+            <Text style={comboStyles.reminderTitle}>{t('enableTaskPlanReminders')}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="Reminder details" accessibilityState={{ expanded: reminderExplanationOpen }} onPress={() => setReminderExplanationOpen((open) => !open)} hitSlop={8} style={({ pressed }) => [comboStyles.helpButton, pressed && comboStyles.pressed]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('reminderDetails')} accessibilityState={{ expanded: reminderExplanationOpen }} onPress={() => setReminderExplanationOpen((open) => !open)} hitSlop={8} style={({ pressed }) => [comboStyles.helpButton, pressed && comboStyles.pressed]}>
             <Text style={comboStyles.helpText}>?</Text>
           </Pressable>
         </View>
-        {reminderExplanationOpen ? <Text style={comboStyles.muted}>Reminders are sent 3 and 1 day before the due date at 09:00 JST. The Profile app setting remains the master switch.</Text> : null}
+        {reminderExplanationOpen ? <Text style={comboStyles.muted}>{t('reminderScheduleInfo')}</Text> : null}
       </View>
-      <ComboButton label={saving ? 'Saving task combo...' : 'Save task plan'} onPress={() => void save()} disabled={saving || !planSelected} />
-      <ComboButton label="Back to explanation" onPress={() => navigation.goBack()} disabled={saving} secondary />
-      <ComboButton label="Cancel" onPress={cancel} disabled={saving} secondary />
+      <ComboButton label={saving ? t('savingTaskCombo') : t('saveTaskPlan')} onPress={() => void save()} disabled={saving || !planSelected} />
+      <ComboButton label={t('backToExplanation')} onPress={() => navigation.goBack()} disabled={saving} secondary />
+      <ComboButton label={t('cancel')} onPress={cancel} disabled={saving} secondary />
     </ScrollView>
   </SafeAreaView>;
 }

@@ -7,10 +7,12 @@ import { useAuth } from '../../auth/AuthContext';
 import { Field, PrimaryButton } from '../../components/Ui';
 import { apiErrorDetails } from '../../utils/format';
 import { colors, styles } from '../../theme';
+import { useUiLanguage } from '../../localization/UiLanguageContext';
 
 type AuthStackParamList = { Login: undefined; Register: undefined };
 
 export function RegisterScreen() {
+  const { t } = useUiLanguage();
   const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
   const { register } = useAuth();
   const [email, setEmail] = useState('');
@@ -22,11 +24,11 @@ export function RegisterScreen() {
 
   async function submit() {
     if (password.length < 12) {
-      setError('Password must be at least 12 characters.');
+      setError(t('passwordMinimum'));
       return;
     }
     if (password !== confirmation) {
-      setError('Passwords do not match.');
+      setError(t('passwordsMismatch'));
       return;
     }
     setBusy(true);
@@ -41,5 +43,5 @@ export function RegisterScreen() {
     }
   }
 
-  return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}><ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled"><Text style={styles.title}>Create account</Text><Text style={styles.subtitle}>Display name is optional. Your password is never stored on the device.</Text><View style={styles.card}><Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" /><Field label="Display name (optional)" value={displayName} onChangeText={setDisplayName} autoCapitalize="words" /><Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" /><Field label="Confirm password" value={confirmation} onChangeText={setConfirmation} secureTextEntry autoComplete="new-password" error={error} /><PrimaryButton label={busy ? 'Creating…' : 'Create account'} onPress={() => void submit()} disabled={busy || !email || !password || !confirmation} /></View><Pressable accessibilityRole="button" onPress={() => navigation.navigate('Login')}><Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '700' }}>Back to sign in</Text></Pressable></ScrollView></KeyboardAvoidingView>;
+  return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}><ScrollView contentContainerStyle={[styles.content, { flexGrow: 1, justifyContent: 'center' }]} keyboardShouldPersistTaps="handled"><Text style={styles.title}>{t('createAccountTitle')}</Text><Text style={styles.subtitle}>{t('createAccountSubtitle')}</Text><View style={styles.card}><Field label={t('email')} value={email} onChangeText={setEmail} keyboardType="email-address" autoComplete="email" /><Field label={t('displayName')} value={displayName} onChangeText={setDisplayName} autoCapitalize="words" /><Field label={t('password')} value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" /><Field label={t('confirmPassword')} value={confirmation} onChangeText={setConfirmation} secureTextEntry autoComplete="new-password" error={error} /><PrimaryButton label={busy ? t('creatingAccount') : t('createAccount')} onPress={() => void submit()} disabled={busy || !email || !password || !confirmation} /></View><Pressable accessibilityRole="button" onPress={() => navigation.navigate('Login')}><Text style={{ color: colors.primary, textAlign: 'center', fontWeight: '700' }}>{t('backToSignIn')}</Text></Pressable></ScrollView></KeyboardAvoidingView>;
 }

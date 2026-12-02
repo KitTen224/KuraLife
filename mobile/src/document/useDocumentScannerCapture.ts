@@ -2,8 +2,10 @@ import { useCallback, useState } from 'react';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { scanDocumentPages } from './scannerAdapter';
 import { MAX_DOCUMENT_PAGES, type DocumentPage } from './types';
+import { useUiLanguage } from '../localization/UiLanguageContext';
 
 export function useDocumentScannerCapture(existingPageCount: number, pageLimit = MAX_DOCUMENT_PAGES) {
+  const { t } = useUiLanguage();
   const [permission, requestPermission] = useCameraPermissions();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -20,12 +22,12 @@ export function useDocumentScannerCapture(existingPageCount: number, pageLimit =
       }
 
       if (!granted) {
-        setError('Camera access is needed to scan document pages.');
+        setError(t('cameraAccessNeeded'));
         return [];
       }
 
       if (!CameraView.isDocumentScannerAvailable) {
-        setError('Document scanning is unavailable on this device. Please retry after checking your camera setup.');
+        setError(t('scannerUnavailable'));
         return [];
       }
 
@@ -36,12 +38,12 @@ export function useDocumentScannerCapture(existingPageCount: number, pageLimit =
         pageLimit,
       );
     } catch {
-      setError('Document scanning failed. Please retry.');
+      setError(t('scannerFailed'));
       return [];
     } finally {
       setBusy(false);
     }
-  }, [existingPageCount, pageLimit, permission?.granted, requestPermission]);
+  }, [existingPageCount, pageLimit, permission?.granted, requestPermission, t]);
 
   return { busy, error, scan, clearError: () => setError(undefined) };
 }

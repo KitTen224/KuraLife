@@ -15,6 +15,7 @@ import { EXPLANATION_LANGUAGES, MAX_DOCUMENT_PAGES } from '../document/types';
 import type { RootStackParamList } from '../navigation/types';
 import { LoadingState } from '../components/Ui';
 import { colors, styles } from '../theme';
+import { useUiLanguage } from '../localization/UiLanguageContext';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'DocumentReview' | 'MockAiReview'> & { mockVariant?: boolean };
 
@@ -27,6 +28,7 @@ function PageArrow({ label, icon, onPress, disabled }: { label: string; icon: st
 }
 
 export function DocumentReviewScreen({ navigation, mockVariant = false }: Props) {
+  const { t } = useUiLanguage();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const { token, signOut } = useAuth();
@@ -90,9 +92,9 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
 
   const deletePage = (pageId: string) => {
     const nextSelectedId = selectPageAfterRemoval(pages, pageId);
-    Alert.alert('Delete this page?', 'This removes the page from the current capture batch.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: async () => {
+    Alert.alert(t('deletePageTitle'), t('deletePageBody'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('deletePageAction'), style: 'destructive', onPress: async () => {
         removePage(pageId);
         if (pages.length === 1) {
           setSelectedId(undefined);
@@ -107,20 +109,20 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
 
   const runAnalysis = useCallback(async (sessionId?: string | number) => {
     if (pages.length < 1 || pages.length > MAX_DOCUMENT_PAGES || privacyReviewStatus !== 'confirmed' || scanner.busy || !pages.every((page) => Boolean(page.uri?.trim()))) {
-      setReviewError('Review all captured pages and confirm privacy before sending.');
+      setReviewError(t('privacyReviewBeforeSending'));
       setAnalysisRunning(false);
       submitLockRef.current = false;
       return;
     }
     if (!token) {
-      setReviewError('Your session is no longer valid. Please sign in again.');
+      setReviewError(t('invalidSessionSignIn'));
       setAnalysisRunning(false);
       submitLockRef.current = false;
       await signOut();
       return;
     }
     if (pages.length === 0) {
-      setReviewError('Capture at least one page before starting analysis.');
+      setReviewError(t('captureAtLeastOnePage'));
       setAnalysisRunning(false);
       return;
     }
@@ -168,12 +170,12 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
       navigation.replace('MockAiResult');
     } catch (reason) {
       warnAnalysisFailure(phase, reason, pages.length);
-      setReviewError(analysisFailureMessage(phase, reason, pages.length));
+      setReviewError(analysisFailureMessage(phase, reason, pages.length, (key) => t(key)));
     } finally {
       setAnalysisRunning(false);
       submitLockRef.current = false;
     }
-  }, [documentType, isMockFlow, mockMode, navigation, pages, privacyReviewStatus, scanner.busy, selectedLanguageCode, setResult, setReviewError, signOut, token]);
+  }, [documentType, isMockFlow, mockMode, navigation, pages, privacyReviewStatus, scanner.busy, selectedLanguageCode, setResult, setReviewError, signOut, t, token]);
 
   const cancelAnalysisAndLeave = useCallback(async () => {
     cancelRequestedRef.current = true;
@@ -194,9 +196,9 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
       navigation.goBack();
       return;
     }
-    Alert.alert('Discard captured pages?', 'Your current captured pages will be removed from this review.', [
-      { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => { void cancelAnalysisAndLeave(); } },
+    Alert.alert(t('discardPagesTitle'), t('discardPagesBody'), [
+      { text: t('keepEditing'), style: 'cancel' },
+      { text: t('discard'), style: 'destructive', onPress: () => { void cancelAnalysisAndLeave(); } },
     ]);
   };
 
@@ -220,10 +222,10 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
   };
 
   const pagePreviewHeight = Math.max(112, Math.min(160, Math.round(windowHeight * 0.18)));
-  const headerTitle = isMockFlow ? 'Local UI test' : 'Check and send';
+  const headerTitle = isMockFlow ? t('localUiTest') : t('checkAndSend');
   const headerSubtitle = isMockFlow
-    ? 'Review the captured pages before running the local test.'
-    : 'Review pages, choose a language, and check privacy before sending.';
+    ? t('reviewBeforeLocalTest')
+    : t('reviewBeforeSend');
 
   if (pages.length === 0 || !selectedPage) {
     return <SafeAreaView edges={[]} style={screenStyles.safe}>
@@ -234,10 +236,10 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
           <View pointerEvents="none" style={screenStyles.headerWave} />
         </View>
         <View style={screenStyles.card}>
-          <Text style={screenStyles.muted}>There are no captured pages. Return to camera to capture at least one page.</Text>
+          <Text style={screenStyles.muted}>{t('noCapturedPages')}</Text>
           {scanner.error ? <Text style={styles.error}>{scanner.error}</Text> : null}
-          <LocalButton label="Open camera" onPress={() => void scanner.scan(0).then(appendScannedPages)} />
-          <LocalButton label="Cancel capture" onPress={cancelCapture} secondary />
+          <LocalButton label={t('openCamera')} onPress={() => void scanner.scan(0).then(appendScannedPages)} />
+          <LocalButton label={t('cancel')} onPress={cancelCapture} secondary />
         </View>
       </ScrollView>
     </SafeAreaView>;
@@ -254,27 +256,27 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
       </View>
 
       <View style={screenStyles.compactCard}>
-        <Text style={screenStyles.compactSectionTitle}>Review captured pages</Text>
+        <Text style={screenStyles.compactSectionTitle}>{t('reviewCapturedPages')}</Text>
         <View style={[screenStyles.preview, { height: pagePreviewHeight }]}>
-          {pageImageFailed ? <Text style={screenStyles.imageError}>Unable to display this page. Select another page or add it again.</Text> : <Image accessibilityLabel={`Selected page ${currentPageNumber || 1} of ${pages.length}`} source={{ uri: selectedPage.uri }} resizeMode="contain" onError={() => setPageImageFailed(true)} style={screenStyles.previewImage} />}
+          {pageImageFailed ? <Text style={screenStyles.imageError}>{t('unableDisplayPage')}</Text> : <Image accessibilityLabel={t('selectedPageA11y', { page: currentPageNumber || 1, total: pages.length })} source={{ uri: selectedPage.uri }} resizeMode="contain" onError={() => setPageImageFailed(true)} style={screenStyles.previewImage} />}
         </View>
         <View style={screenStyles.compactNavigator}>
-          <PageArrow icon="?" label="Previous page" onPress={() => moveSelection('previous')} disabled={analysisRunning || selectedIndex <= 0} />
+          <PageArrow icon="?" label={t('previousPage')} onPress={() => moveSelection('previous')} disabled={analysisRunning || selectedIndex <= 0} />
           <Text style={screenStyles.compactCount}>{currentPageNumber} / {pages.length}</Text>
-          <PageArrow icon="?" label="Next page" onPress={() => moveSelection('next')} disabled={analysisRunning || selectedIndex >= pages.length - 1} />
+          <PageArrow icon="?" label={t('nextPage')} onPress={() => moveSelection('next')} disabled={analysisRunning || selectedIndex >= pages.length - 1} />
         </View>
         <ScrollView ref={railRef} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={screenStyles.rail}>
           {pages.map((page, index) => <View key={page.id} style={screenStyles.thumbWrap}>
             <View style={screenStyles.thumbFrame}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Page ${index + 1} of ${pages.length}`} accessibilityState={{ selected: page.id === selectedPage.id }} onPress={() => selectPage(page.id, index)} disabled={analysisRunning} style={[screenStyles.thumbSelect, page.id === selectedPage.id && screenStyles.thumbSelected]}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('pageA11y', { page: index + 1, total: pages.length })} accessibilityState={{ selected: page.id === selectedPage.id }} onPress={() => selectPage(page.id, index)} disabled={analysisRunning} style={[screenStyles.thumbSelect, page.id === selectedPage.id && screenStyles.thumbSelected]}>
                 <Image source={{ uri: page.uri }} resizeMode="contain" style={screenStyles.thumbImage} />
               </Pressable>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Remove page ${index + 1}`} accessibilityHint="Asks you to confirm before removing this page." onPress={() => deletePage(page.id)} disabled={analysisRunning} hitSlop={8} style={screenStyles.remove}>
+              <Pressable accessibilityRole="button" accessibilityLabel={t('removePageA11y', { page: index + 1 })} accessibilityHint={t('removePageHint')} onPress={() => deletePage(page.id)} disabled={analysisRunning} hitSlop={8} style={screenStyles.remove}>
                 <View style={screenStyles.removeLineA} /><View style={screenStyles.removeLineB} />
               </Pressable>
             </View>
           </View>)}
-          <Pressable accessibilityRole="button" accessibilityLabel={pages.length >= MAX_DOCUMENT_PAGES ? 'Maximum of 10 pages reached' : `Add page, ${pages.length} of ${MAX_DOCUMENT_PAGES}`} onPress={() => void scanner.scan(pages.length).then(appendScannedPages)} disabled={analysisRunning || pages.length >= MAX_DOCUMENT_PAGES || scanner.busy} style={[screenStyles.addTile, (analysisRunning || pages.length >= MAX_DOCUMENT_PAGES || scanner.busy) && screenStyles.disabled]}>
+          <Pressable accessibilityRole="button" accessibilityLabel={pages.length >= MAX_DOCUMENT_PAGES ? t('maxPagesReached') : t('addPageA11y', { count: pages.length, max: MAX_DOCUMENT_PAGES })} onPress={() => void scanner.scan(pages.length).then(appendScannedPages)} disabled={analysisRunning || pages.length >= MAX_DOCUMENT_PAGES || scanner.busy} style={[screenStyles.addTile, (analysisRunning || pages.length >= MAX_DOCUMENT_PAGES || scanner.busy) && screenStyles.disabled]}>
             <View style={screenStyles.addLineHorizontal} /><View style={screenStyles.addLineVertical} />
           </Pressable>
         </ScrollView>
@@ -283,9 +285,9 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
 
       <View style={screenStyles.compactCard}>
         <View style={screenStyles.languageRow}>
-          <Text style={screenStyles.compactSectionTitle}>Explanation language</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Select explanation language" accessibilityState={{ expanded: languageMenuOpen }} onPress={() => setLanguageMenuOpen((open) => !open)} disabled={analysisRunning} style={[screenStyles.compactLanguage, analysisRunning && screenStyles.disabled]}>
-            <Text numberOfLines={1} style={screenStyles.languageText}>{selectedLanguage?.label ?? 'Japanese'}</Text>
+          <Text style={screenStyles.compactSectionTitle}>{t('explanationLanguage')}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('selectExplanationLanguage')} accessibilityState={{ expanded: languageMenuOpen }} onPress={() => setLanguageMenuOpen((open) => !open)} disabled={analysisRunning} style={[screenStyles.compactLanguage, analysisRunning && screenStyles.disabled]}>
+            <Text numberOfLines={1} style={screenStyles.languageText}>{selectedLanguage?.label ?? '日本語'}</Text>
             <Text style={screenStyles.chevron}>{languageMenuOpen ? '?' : '?'}</Text>
           </Pressable>
         </View>
@@ -293,20 +295,20 @@ export function DocumentReviewScreen({ navigation, mockVariant = false }: Props)
       </View>
 
       <View style={screenStyles.compactCard}>
-        <Text style={screenStyles.compactSectionTitle}>Privacy review</Text>
-        <Pressable accessibilityRole="checkbox" accessibilityLabel="Check every captured page and cover information you do not want to share before sending." accessibilityState={{ checked: privacyReviewStatus === 'confirmed' }} onPress={() => privacyReviewStatus === 'confirmed' ? requirePrivacyReview() : confirmPrivacyReview()} disabled={analysisRunning} style={[screenStyles.privacyControl, screenStyles.compactPrivacy, privacyReviewStatus === 'confirmed' && screenStyles.privacyConfirmed]}>
+        <Text style={screenStyles.compactSectionTitle}>{t('privacyReview')}</Text>
+        <Pressable accessibilityRole="checkbox" accessibilityLabel={t('privacyConfirmControl')} accessibilityState={{ checked: privacyReviewStatus === 'confirmed' }} onPress={() => privacyReviewStatus === 'confirmed' ? requirePrivacyReview() : confirmPrivacyReview()} disabled={analysisRunning} style={[screenStyles.privacyControl, screenStyles.compactPrivacy, privacyReviewStatus === 'confirmed' && screenStyles.privacyConfirmed]}>
           <Text style={screenStyles.check}>{privacyReviewStatus === 'confirmed' ? '?' : ''}</Text>
-          <Text style={screenStyles.privacyLabel}>Check every captured page and cover information you do not want to share before sending.</Text>
+          <Text style={screenStyles.privacyLabel}>{t('privacyConfirmControl')}</Text>
         </Pressable>
       </View>
 
       {reviewError ? <Text style={styles.error}>{reviewError}</Text> : null}
-      <LocalButton label={analysisRunning ? (isMockFlow ? 'Running local UI test?' : 'Sending?') : reviewError ? (analysisAttempts >= 2 ? 'Retry unavailable' : (isMockFlow ? 'Retry local UI test' : 'Retry AI review')) : (isMockFlow ? 'Run local UI test' : 'Send AI review')} onPress={sendForReview} disabled={!canSend || analysisRunning || (reviewError !== null && analysisAttempts >= 2)} />
+      <LocalButton label={analysisRunning ? (isMockFlow ? t('runningLocalTest') : t('sendingReview')) : reviewError ? (analysisAttempts >= 2 ? t('retryUnavailable') : (isMockFlow ? t('retryLocalTest') : t('retryAiReview'))) : (isMockFlow ? t('runLocalTest') : t('sendAiReview'))} onPress={sendForReview} disabled={!canSend || analysisRunning || (reviewError !== null && analysisAttempts >= 2)} />
       <Pressable accessibilityRole="button" onPress={cancelCapture} disabled={analysisRunning} hitSlop={8} style={screenStyles.cancelLink}>
-        <Text style={screenStyles.cancelText}>Cancel capture</Text>
+        <Text style={screenStyles.cancelText}>{t('cancel')}</Text>
       </Pressable>
     </ScrollView>
-    {analysisRunning ? <View accessibilityViewIsModal style={{ alignItems: 'center', backgroundColor: 'rgba(23, 33, 43, 0.48)', bottom: 0, justifyContent: 'center', left: 0, padding: 20, position: 'absolute', right: 0, top: 0 }}><View style={[screenStyles.card, { maxWidth: 360, width: '100%' }]}><LoadingState label={isMockFlow ? 'Mock AI is preparing your result?' : 'AI is processing your document?'} /><Text style={screenStyles.muted}>{isMockFlow ? 'Local mock review; pages are not sent.' : 'Keep this screen open while the pages are analyzed.'}</Text><LocalButton label="Cancel analysis" onPress={cancelCapture} secondary /></View></View> : null}
+    {analysisRunning ? <View accessibilityViewIsModal style={{ alignItems: 'center', backgroundColor: 'rgba(23, 33, 43, 0.48)', bottom: 0, justifyContent: 'center', left: 0, padding: 20, position: 'absolute', right: 0, top: 0 }}><View style={[screenStyles.card, { maxWidth: 360, width: '100%' }]}><LoadingState label={isMockFlow ? t('preparingMock') : t('processingDocument')} /><Text style={screenStyles.muted}>{isMockFlow ? t('mockNotSent') : t('keepScreenOpen')}</Text><LocalButton label={t('cancelAnalysis')} onPress={cancelCapture} secondary /></View></View> : null}
   </SafeAreaView>;
 }
 
