@@ -6,3 +6,15 @@
 /backend/.env
 /backend/src/.env
 /backend/src/vendor/
+
+# Local-only agent instructions, skills, memory, and orchestration tooling
+/AGENT.md
+/AGENTS.md
+/GEMINI.md
+/agent-workflow.md
+/.agents/
+/memory/
+/docs/agent-orchestration.md
+/tools/agent_orchestrator.py
+/tools/test_agent_orchestrator.py
+/review/agent-workflow-audit-20261104.md

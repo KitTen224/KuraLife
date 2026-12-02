@@ -23,4 +23,4 @@
 - **Bản tham chiếu hiện hành:** [`KRL-SF-001-screen-list-v0.2.md`](KRL-SF-001-screen-list-v0.2.md), frontmatter v0.6. Hậu tố `v0.2` là tên file lịch sử, không phải version hiện hành.
 - **Bản cũ để đối chiếu:** [`KRL-SF-001-screen-list.md`](KRL-SF-001-screen-list.md), frontmatter v0.1. Không dùng bản này làm nguồn triển khai. [Audit Round 2](../audit/round-02/CODEX_VERIFICATION.md) đã ghi rủi ro nhầm file và các liên kết phụ thuộc tên hiện tại.
 
-PDF trong [`pdf/`](pdf/) là artifact để nộp/in. Khi sửa Markdown, PDF liên quan có thể cũ cho tới khi được xuất lại và render/QA; không dùng PDF để xác định version hoặc trạng thái mới nhất. Sửa lỗi thiết kế trong lúc code theo [quy trình agent](../agent-workflow.md) và lưu kết quả ở [`review/sekkeisho/`](../review/sekkeisho/README.md).
+PDF trong [`pdf/`](pdf/) là artifact để nộp/in. Khi sửa Markdown, PDF liên quan có thể cũ cho tới khi được xuất lại và render/QA; không dùng PDF để xác định version hoặc trạng thái mới nhất. Khi có căn cứ sửa 設計書, cập nhật Markdown nguồn, version và lịch sử sửa đổi; lưu bằng chứng tại [`review/sekkeisho/`](../review/sekkeisho/README.md).

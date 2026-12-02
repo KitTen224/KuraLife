@@ -484,7 +484,7 @@ Không cần ảnh thật, icon final, animation hoặc màu final. Mục tiêu 
 
 | Muốn sửa | Sửa ở đâu |
 |---|---|
-| Header, màu, font, form PDF | `AGENT.md` mục 4.1–4.2 và generator PDF |
+| Header, màu, font, form PDF | PDF mẫu trong `sekkeisho/pdf/` và generator `tools/pdf/generate_kuralife_doc_pdf.py` |
 | Tên, mục đích, component của screen | Đúng section `UL-###` trong bản thảo này |
 | ID component | Bảng `項目説明` của đúng `UL-###` |
 | Luồng xử lý, API, validation | Phần `処理内容` của đúng `UL-###` |

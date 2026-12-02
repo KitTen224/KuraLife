@@ -1,8 +1,10 @@
-# KuraLife backend foundation and Stage 2 Auth/Profile API
+# KuraLife backend — Laravel + PostgreSQL
 
-Local-only Laravel + PostgreSQL backend. Stage 2 now includes only the
-Authentication and Profile API; ToDo, Payment, Camera, AI, Notification, AWS
-and Supabase business integration remain out of scope.
+Local development API used by the KuraLife mobile app. The API supports
+authentication and profiles, ToDos and task plans, recurring payment plans and
+history, document-analysis flows, and notification settings. Docker Compose
+starts the API, PostgreSQL, queue worker, and scheduler. See the [root README](../README.md)
+for the complete multilingual clone-to-app guide.
 
 ## Prerequisites
 
